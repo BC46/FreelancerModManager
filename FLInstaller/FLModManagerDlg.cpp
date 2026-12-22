@@ -1,7 +1,7 @@
 // FLModManagerDlg.cpp : implementation file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -22,7 +22,7 @@
 #include "FLModManagerDlg.h"
 #include "ProgressDlg.h"
 #include "bini.h"
-#include "ZipArchive.h"
+#include "..\ZipArchive\ZipArchive.h"
 #include "ExtractWrapper.h"
 #include "Shlwapi.h"
 #include "IGRegistry.h"
@@ -118,7 +118,7 @@ void CAboutDlg::DoDataExchange(CDataExchange* pDX)
 
 void CAboutDlg::OnBnClickedPaypal()
 {
-	ShellExecute(m_hWnd,"open","https://www.paypal.com/xclick/business=liederoaks%40comcast.net&item_name=Freelancer+Mod+Manager+donation&no_shipping=1&tax=0&currency_code=USD","",theApp.AppDir,SW_RESTORE);
+	ShellExecute(m_hWnd,"open","https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=3510737","",theApp.AppDir,SW_RESTORE);
 }
 
 BEGIN_MESSAGE_MAP(CAboutDlg, CDialog)
@@ -143,10 +143,13 @@ CFLModManagerDlg::CFLModManagerDlg(CWnd* pParent /*=NULL*/)
 	, MoveSGs(true)
 	, bEnableSaveRestore(false)
 	, bEnableModCaching(false)
+	, bAutoCheckforUpdates(true)
+	, bUseNewListserver(true)
 	, Initialized(false)
 	, AutoInfo()
 	, bModProcessingThreadActive(false)
 {
+
 	m_hIcon = AfxGetApp()->LoadIcon(IDR_MAINFRAME);
 	numScripts = -1;
 	for(int i=0;i<MAX_NUM_MODS;i++)
@@ -158,6 +161,7 @@ CFLModManagerDlg::CFLModManagerDlg(CWnd* pParent /*=NULL*/)
 	ImageList.Add(theApp.LoadIcon(IDI_DISABLED));
 
 	SavedGameDirs.SetSize(3);
+
 }
 
 CFLModManagerDlg::~CFLModManagerDlg()
@@ -170,6 +174,8 @@ CFLModManagerDlg::~CFLModManagerDlg()
 	myReg->WriteBool("MoveSavedGames",MoveSGs);
 	myReg->WriteBool("EnableSaveRestore",bEnableSaveRestore);
 	myReg->WriteBool("EnableModCaching",bEnableModCaching);
+	myReg->WriteBool("AutoCheckforUpdates",bAutoCheckforUpdates);
+	myReg->WriteBool("UseNewListserver",bUseNewListserver);
 	myReg->WriteString("FLDir",Directory);
 	myReg->WriteString("User#2SGfolder",SavedGameDirs[1]);
 	myReg->WriteString("User#3SGfolder",SavedGameDirs[2]);
@@ -256,8 +262,14 @@ BEGIN_MESSAGE_MAP(CFLModManagerDlg, CResizableDialog)
 	ON_COMMAND(ID_MM_SHOWMODFOLDER, OnModMenuShowFolder)
 	ON_COMMAND(ID_MM_VIEWMODSTATS, OnModMenuViewStats)
 	ON_COMMAND(ID_MM_CLEARMODSCACHE, OnModMenuClearModsCache)
+	ON_COMMAND(ID_MM_MODUPDATE, OnModMenuModUpdate)
 	ON_COMMAND(ID_OPTIONS_ENABLEMODCACHING, OnOptionsEnablemodcaching)
 	ON_COMMAND(ID_TOOLS_CLEARMODCACHE, OnToolsClearmodcache)
+	ON_COMMAND(ID_TOOLS_RELOADMODS, OnToolsReloadmods)
+	ON_COMMAND(ID_TOOLS_CREATEVERSIONXML, OnToolsCreateVersionXML)
+	ON_COMMAND(ID_OPTIONS_CHECKFORMODUPDATESONACTIVATING, OnOptionsCheckformodupdatesonactivating)
+	ON_COMMAND(ID_OPTIONS_USENEWLISTSERVER, OnOptionsUsenewlistserver)
+	ON_COMMAND(ID_TOOLS_ERASELOG, OnToolsEraselog)
 END_MESSAGE_MAP()
 
 
@@ -348,6 +360,10 @@ BOOL CFLModManagerDlg::OnInitDialog()
 		bEnableSaveRestore = (bool)tmp;
 	if(myReg->ReadBool("EnableModCaching",&tmp))
 		bEnableModCaching = (bool)tmp;
+	if(myReg->ReadBool("AutoCheckforUpdates",&tmp))
+		bAutoCheckforUpdates = (bool)tmp;
+	if(myReg->ReadBool("UseNewListserver",&tmp))
+		bUseNewListserver = (bool)tmp;
 	myReg->ReadString("FLDir",Directory);
 	myReg->ReadString("User#2SGfolder",SavedGameDirs[1]);
 	myReg->ReadString("User#3SGfolder",SavedGameDirs[2]);
@@ -411,6 +427,11 @@ BOOL CFLModManagerDlg::OnInitDialog()
 	{
 		EndDialog(1);
 		return TRUE;
+	}
+	//use new listserver if chosen
+	if(bUseNewListserver)
+	{
+		theDlg->ReplaceListserver();
 	}
 
 	Initialized = true;
@@ -484,6 +505,15 @@ bool CFLModManagerDlg::Log(CString text, bool NewLine)
 	//UpdateData(FALSE);
 	return false;
 }
+
+bool CFLModManagerDlg::ClearLog()
+{
+	LogString = "";
+
+	SendMessage(WM_UPDATEDATA);
+	return true;
+}
+
 
 afx_msg LRESULT CFLModManagerDlg::UpdateDataMessage(WPARAM, LPARAM)
 {
@@ -743,6 +773,20 @@ void CFLModManagerDlg::OnBnClickedProcess()
 
 	if(!ModScript[CurSel]->Activated)
 	{
+		//Check for mod update
+		if ((bAutoCheckforUpdates) && (ModScript[CurSel]->Header.ModUpdateURL.GetLength() > 0))
+		{
+			if(ModUpdater.UpdateMod(CurSel, true))
+			{
+				LoadMod(CurSel);
+				if(ErrorLoading)
+				{
+					MessageBox("There was a problem while reloading the mod. Please read the log for more information.");
+					ErrorLoading = false;
+				}
+			}
+		}
+
 		if(ModScript[CurSel]->ModOption.GetCount() > 0)
 		{
 			// if automatically activating a mod, use any specified mod options instead
@@ -1095,6 +1139,9 @@ void CFLModManagerDlg::OnLvnItemchangedModlist(NMHDR *pNMHDR, LRESULT *pResult)
 		ModLinkBtn.ShowWindow(FALSE);
 	ModLinkBtn.Invalidate(TRUE);
 
+	
+
+
 	GetDlgItem(IDC_AUTHORS)->SetWindowText(ModScript[CurSel]->Header.Author);
 	GetDlgItem(IDC_DESCRIPTION)->SetWindowText(ModScript[CurSel]->Header.Description);
 	if(ModScript[CurSel]->ReadmeLoc.GetLength() > 0)
@@ -1241,6 +1288,58 @@ bool CFLModManagerDlg::LoadMods(void)
 	finder.Close();
 	SetCurrentDirectory(AppPath);
 	delete AppPath;
+
+	RefreshModList();
+	UpdateData(FALSE);
+
+	return true;
+}
+
+bool CFLModManagerDlg::LoadMod(int CurSel)
+{
+	CWaitCursor wc;
+	CFileFind finder;
+	CString ScriptPath;
+
+	ScriptPath = ModScript[CurSel]->ScriptDir;
+
+	if(!SetCurrentDirectory(ScriptPath.GetBuffer()))
+	{
+		ScriptPath.ReleaseBuffer();
+		Log("Unable to find \\mods\\" + ModScript[CurSel]->ScriptDirTitle + " subdirectory!");
+		return false;
+	}
+
+	
+	if(ModScript[CurSel])
+		delete ModScript[CurSel];
+	ModScript[CurSel] = NULL;
+
+	ScriptPath.ReleaseBuffer();
+	finder.FindFile("*.*");
+
+		
+	ModScript[CurSel] = new CModScript();
+	Log("--------------------");
+	Log("Reloading mod: " + finder.GetFilePath());
+	SetCurrentDirectory(finder.GetFilePath());
+	if(!ModScript[CurSel]->Load(finder.GetFilePath(), finder.GetFileTitle()))
+	{
+		SetCurrentDirectory(ScriptPath.GetBuffer());
+		ScriptPath.ReleaseBuffer();
+		Log("Unable to reload mod!");
+		//Log("--------------------");
+		if(ModScript[CurSel])
+			delete ModScript[CurSel];
+		ModScript[CurSel] = NULL;
+		ErrorLoading = true;
+	}
+	SetCurrentDirectory(ScriptPath.GetBuffer());
+	ScriptPath.ReleaseBuffer();
+	Log("'" + ModScript[CurSel]->Header.Name + "' successfully reloaded");
+
+	Log("--------------------");
+	finder.Close();
 
 	RefreshModList();
 	UpdateData(FALSE);
@@ -1522,7 +1621,8 @@ void CFLModManagerDlg::OnToolsDeleteautosave()
 }
 void CFLModManagerDlg::OnHelpCheckfornewversion()
 {
-	ShellExecute(m_hWnd,"open","http://flmm.hopto.org","",theApp.AppDir,SW_RESTORE);
+	//ShellExecute(m_hWnd,"open","http://flmm.hopto.org","",theApp.AppDir,SW_RESTORE);
+	ShellExecute(m_hWnd,"open","http://flmm.fllistserver.com","",theApp.AppDir,SW_RESTORE);
 }
 
 void CFLModManagerDlg::OnHelpVisitlancersreactor()
@@ -1618,6 +1718,9 @@ void CFLModManagerDlg::UpdateMenuChecks(void)
 	appMenu->CheckMenuItem(ID_OPTIONS_AUTOMATICALLYMOVESAVEDGAMES,MoveSGs ? MF_CHECKED : MF_UNCHECKED);
 	appMenu->CheckMenuItem(ID_OPTIONS_ENABLESAVERESTORE,bEnableSaveRestore ? MF_CHECKED : MF_UNCHECKED);
 	appMenu->CheckMenuItem(ID_OPTIONS_ENABLEMODCACHING,bEnableModCaching ? MF_CHECKED : MF_UNCHECKED);
+	appMenu->CheckMenuItem(ID_OPTIONS_CHECKFORMODUPDATESONACTIVATING,bAutoCheckforUpdates ? MF_CHECKED : MF_UNCHECKED);
+	appMenu->CheckMenuItem(ID_OPTIONS_USENEWLISTSERVER,bUseNewListserver ? MF_CHECKED : MF_UNCHECKED);
+	
 }
 
 void CFLModManagerDlg::OnOptionsDisableautosave()
@@ -1707,7 +1810,7 @@ BOOL CAboutDlg::OnInitDialog()
 	JesusLink.SetURL("http://www.greatcom.org/resources/whoisjesusorig/hiscoming.html");
 	JesusLink.SetColours(JesusLink.GetLinkColour(),JesusLink.GetLinkColour(),JesusLink.GetHoverColour());
 
-	EmailLink.SetURL("mailto:lieder_matthew@hotmail.com?subject=FLMM donation");
+	EmailLink.SetURL("mailto:flmmsupport@gmail.com?subject=FLMM donation");
 	EmailLink.SetColours(EmailLink.GetLinkColour(),EmailLink.GetLinkColour(),EmailLink.GetHoverColour());
 
 	return TRUE;  // return TRUE unless you set the focus to a control
@@ -1948,7 +2051,7 @@ void CFLModManagerDlg::OnCancel()
 BOOL CFLModManagerDlg::PreTranslateMessage(MSG* pMsg)
 {
 	static bool SpaceDown = false, SpaceDownML = false;
-	static bool F5Down = false, F5DownML = false;
+	//static bool F5Down = false, F5DownML = false;
 
 	if(m_hAccel)
 	{
@@ -1967,6 +2070,7 @@ BOOL CFLModManagerDlg::PreTranslateMessage(MSG* pMsg)
 			}
 			SpaceDown = true;
 		}
+		/*
 		else if(pMsg->wParam == VK_F5)
 		{
 			if(!F5Down && GetFocus() == &ModListCtrl)
@@ -1975,6 +2079,7 @@ BOOL CFLModManagerDlg::PreTranslateMessage(MSG* pMsg)
 			}
 			F5Down = true;
 		}
+		*/
 	}
 	else if(pMsg->message == WM_KEYUP)
 	{
@@ -1988,6 +2093,7 @@ BOOL CFLModManagerDlg::PreTranslateMessage(MSG* pMsg)
 			}
 			SpaceDownML = false;
 		}
+		/*
 		else if(pMsg->wParam == VK_F5)
 		{
 			F5Down = false;
@@ -2002,6 +2108,7 @@ BOOL CFLModManagerDlg::PreTranslateMessage(MSG* pMsg)
 			}
 			F5DownML = false;
 		}
+		*/
 	}
 
 	return CResizableDialog::PreTranslateMessage(pMsg);
@@ -2485,6 +2592,11 @@ void CFLModManagerDlg::OnNMRclickModlist(NMHDR *pNMHDR, LRESULT *pResult)
 	bool enableClearCache = !bModProcessingThreadActive && !ModScript[CurSel]->Activated && PathFileExists(CString(Directory + "\\DATA\\cache\\" + ModScript[CurSel]->ScriptDirTitle).GetBuffer());
 	ModMenu.AppendMenu(enableClearCache ? MF_STRING : (MF_GRAYED | MF_STRING), ID_MM_CLEARMODSCACHE, _T("&Clear mod's cache"));
 
+	if(ModScript[CurSel]->Header.ModUpdateURL.GetLength() > 0)
+		ModMenu.AppendMenu(MF_STRING,ID_MM_MODUPDATE,_T("Check for mod &updates"));
+	else
+		ModMenu.AppendMenu(MF_GRAYED,ID_MM_MODUPDATE,_T("Check for mod &updates"));
+	
 	ModMenu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, pNMLV->ptAction.x, pNMLV->ptAction.y, this);
 
 	// TODO: Add your control notification handler code here
@@ -2506,16 +2618,18 @@ afx_msg void CFLModManagerDlg::OnModMenuViewStats()
 	if(CurSel < 0)
 		return;
 
-	CString Format = "Name: %s\nMinimum FLMM version: %.2f\nSave-safe: %s\nExclusive: %s\n\n# of internal data sections: ";
+	CString Format = "Name: %s\nMod version: %.2f\nMinimum FLMM version: %.2f\nSave-safe: %s\nExclusive: %s\nMod update: %s\n\n# of internal data sections: ";
 	Format += (ModScript[CurSel]->ModOption.GetCount() > 0 ? "<=" : "");
 	Format += "%d";
 	Format += ModScript[CurSel]->ModOption.GetCount() > 0 ? "\n# of mod options: %d" : "";
 	CString Msg;
 	Msg.Format(Format,
 		ModScript[CurSel]->Header.Name,
+		ModScript[CurSel]->Header.ModVersion,
 		ModScript[CurSel]->Header.Version,
 		ModScript[CurSel]->Header.SaveSafe ? "true" : "false",
 		ModScript[CurSel]->Header.Exclusive ? "true" : "false",
+		ModScript[CurSel]->Header.ModUpdateURL.GetLength() > 0 ? "true" : "false",
 		ModScript[CurSel]->Data.GetCount(),
 		ModScript[CurSel]->ModOption.GetCount());
 
@@ -2530,6 +2644,44 @@ afx_msg void CFLModManagerDlg::OnModMenuClearModsCache()
 
 	if(!SHDeleteFile(Directory + "\\DATA\\cache\\" + ModScript[CurSel]->ScriptDirTitle, true))
 		MessageBox("Unable to clear mod's cache!", "Freelancer Mod Manager", MB_ICONEXCLAMATION);
+}
+
+afx_msg void CFLModManagerDlg::OnModMenuModUpdate()
+{
+	int CurSel = ModListCtrl.GetNextItem(-1,LVNI_SELECTED);
+	if(CurSel < 0)
+		return;
+
+	if(ModScript[CurSel]->Header.ModUpdateURL.GetLength() <= 0)
+	{
+		Log("Error: No ModUpdateURL found");
+		Log("--------------------");
+		return;
+	}
+
+	if(ModScript[CurSel]->Activated)
+	{
+		Log("Error: Deactive the mod first");
+		Log("--------------------");
+		return;
+	}
+	
+	if(ModUpdater.UpdateMod(CurSel))
+	{
+		MessageBox("Mod update finished!", "Freelancer Mod Manager",MB_OK | MB_ICONASTERISK);
+		LoadMod(CurSel);
+		if(ErrorLoading)
+		{
+			MessageBox("There was a problem while reloading the mod. Please read the log for more information.");
+			ErrorLoading = false;
+		}
+	}
+	else
+	{
+		MessageBox("Mod update failed!", "Freelancer Mod Manager",MB_OK | MB_ICONHAND);
+		Log("--------------------");
+	}
+	
 }
 
 void CFLModManagerDlg::OnToolsClearmodcache()
@@ -2548,4 +2700,137 @@ void CFLModManagerDlg::OnToolsClearmodcache()
 		MessageBox(SHDeleteFile(cacheDir, true) ? "Mod cache cleared." : "Unable to clear mod cache!", "Freelancer Mod Manager");
 	else
 		MessageBox("Mod cache is already empty.", "Freelancer Mod Manager");
+}
+
+void CFLModManagerDlg::OnToolsReloadmods()
+{
+	LoadMods();
+	if(ErrorLoading)
+	{
+		MessageBox("There was a problem while inspecting one or more mods in the \\mods folder. Please read the log for more information.");
+		ErrorLoading = false;
+	}
+}
+
+void CFLModManagerDlg::OnToolsCreateVersionXML()
+{
+	int CurSel = ModListCtrl.GetNextItem(-1,LVNI_SELECTED);
+	if(CurSel < 0)
+		return;
+
+	if(::MessageBox(NULL,"FLMM will create the needed mod updater structure of '" + ModScript[CurSel]->Header.Name + "'", "Freelancer Mod Manager",MB_OKCANCEL | MB_ICONQUESTION) == IDOK)
+	{
+		Log("Creating mod updater structure of '" + ModScript[CurSel]->Header.Name + "'");
+		
+		if (ModScript[CurSel]->Header.ModVersion <= 0)
+		{
+			Log("Error: No Modversion found!");
+			Log("--------------------");
+			MessageBox("No Modversion found!");
+			return;
+		}
+		if (ModScript[CurSel]->Header.ModUpdateURL.GetLength() <= 0)
+		{
+			Log("Error: No Modupdate URL found!");
+			Log("--------------------");
+			MessageBox("No Modupdate URL found!");
+			return;
+		}
+
+		if(ModUpdater.CreateStruct(CurSel))
+			Log("Done!");
+		else
+			Log("Error: Failed!");
+		Log("--------------------");
+	}
+}
+
+void CFLModManagerDlg::OnOptionsCheckformodupdatesonactivating()
+{
+	bAutoCheckforUpdates = bAutoCheckforUpdates ? 0 : 1;
+
+	UpdateMenuChecks();
+}
+
+void CFLModManagerDlg::OnOptionsUsenewlistserver()
+{
+	bUseNewListserver = bUseNewListserver ? 0 : 1;
+
+	UpdateMenuChecks();
+
+	if(theDlg->bUseNewListserver)
+	{
+		theDlg->ReplaceListserver();
+	}
+}
+
+void CFLModManagerDlg::ReplaceListserver()
+{
+	CStdioFile myFile;
+	CFileException fileException;
+	CStringArray ContentBuffer;
+	CString buffer;
+
+	CString FLIni = Directory + "\\EXE\\Freelancer.ini";
+
+	bool bReadOnly = IsReadOnly(FLIni);
+	
+	if (bReadOnly)
+		MakeReadOnly(FLIni, false);
+
+	if(myFile.Open(FLIni,CStdioFile::modeReadWrite,&fileException))
+	{
+		while(myFile.ReadString(buffer))
+		{//TODO
+			if ( (buffer.Find("hostname") > -1) /*&& (buffer.Find("gun.fllistserver.com") == -1)*/)
+			{
+				if ( (buffer.Find(";") > -1) && (!(buffer.Find(";") < buffer.Find("hostname"))) )
+				{
+					ContentBuffer.Add(buffer);
+				}
+				else
+				{
+					ContentBuffer.Add(";;;" + buffer);
+					ContentBuffer.Add("hostname = gun.fllistserver.com 			; www.fllistserver.com");
+				}
+			}
+		}
+
+		myFile.Close();
+
+		if(myFile.Open(FLIni,CFile::modeCreate | CStdioFile::modeWrite,&fileException))
+		{
+			int i = 0;
+			int count = ContentBuffer.GetSize();
+			while(i < (count))
+			{
+				myFile.WriteString(ContentBuffer[i]);
+				myFile.WriteString("\n");
+				i++;
+			}
+			myFile.Close();	
+		}	
+		else
+		{
+			char buf[300];
+			sprintf(buf, "Can't open file %s, error = %u\n",FLIni, fileException.m_cause );
+			//fileException.ReportError();
+			Log(buf);
+		}
+	}
+	else
+	{
+		char buf[300];
+		sprintf(buf, "Can't open file %s, error = %u\n",FLIni, fileException.m_cause );
+		//fileException.ReportError();
+		Log(buf);
+	}
+	if(bReadOnly)
+		MakeReadOnly(FLIni, true);
+}
+
+void CFLModManagerDlg::OnToolsEraselog()
+{
+	if (!theDlg->ClearLog())
+		theDlg->Log("Failed to erase Log");		
 }

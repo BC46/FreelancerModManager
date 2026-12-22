@@ -1,7 +1,7 @@
 // FLModManager.h : main header file for the PROJECT_NAME application
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,7 +23,7 @@
 	#error include 'stdafx.h' before including this file for PCH
 #endif
 
-#define FLMM_VERSION 1.4
+#define FLMM_VERSION 1.5
 
 #include "resource.h"		// main symbols
 #include "singleinstance.h"
@@ -68,5 +68,6 @@ bool IsDirectoryEmpty(CString Path);
 bool CompareStringArrays(CStringArray &SA1, CStringArray &SA2);
 
 CString ItoCS(int Int);
+CString DtoCS(double D);
 
 extern CFLModManagerApp theApp;

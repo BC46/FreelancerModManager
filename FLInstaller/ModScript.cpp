@@ -1,7 +1,7 @@
 // ModScript.cpp
 // 
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -86,6 +86,8 @@ bool CModScript::Load(CString SD, CString SDTitle)
 	Header.Version = 0;
 	Header.SaveSafe = false;
 	Header.Exclusive = false;
+	Header.ModVersion = 0;
+	Header.ModUpdateURL = "";
 
 	ScriptDir = SD;
 	ScriptDirTitle = SDTitle;
@@ -158,6 +160,12 @@ bool CModScript::Load(CString SD, CString SDTitle)
 
 			if(XP.FindTag("modurl",false))
 				Header.URL = XP.GetTagDataString();
+
+			if(XP.FindTag("modversion",false))
+				Header.ModVersion = ToDouble(XP.GetTagDataString());
+
+			if(XP.FindTag("modupdateurl",false))
+				Header.ModUpdateURL = XP.GetTagDataString();
 
 			if(XP.FindTag("description",false))
 			{
@@ -370,6 +378,8 @@ bool CModScript::Load(CString SD, CString SDTitle)
 					TmpData.MethodType = 6;
 				else if(tmp == "sectionmodify")
 					TmpData.MethodType = 7;
+				else if(tmp == "hexedit")
+					TmpData.MethodType = 8;
 				else
 					LOGERROR("unknown attribute '" + tmp + "'");
 			}
@@ -685,6 +695,52 @@ bool CModScript::Load(CString SD, CString SDTitle)
 						LOGERROR("empty source tag under a 'sectionmodify' data tag");
 				}
 			}
+			else if(TmpData.MethodType == 8) // hexedit
+			{
+				while(XP.FindTag("offset",true))
+				{
+					int l = 1;
+					if(XP.FindTag("numInstances",false))
+					{
+						l = ToInt(XP.GetTagDataString());
+						if(l<1)
+							LOGERROR("numInstances must be greater than 0");
+					}
+					XP.GoUp();
+					MSA = (MyCStringArray*)XP.GetTagDataArray();
+					//StripComments(*MSA);
+					for(int i=0;i<l;i++)
+					{
+						TmpData.Section.Add(*MSA);
+					}
+					delete MSA;
+				}
+				while(XP.FindTag("source",false))
+				{
+					MSA = (MyCStringArray*)XP.GetTagDataArray();
+					TmpData.Source.Add(*MSA);
+					delete MSA;
+				}
+
+				if(TmpData.Section.GetCount() <= 0)
+					LOGERROR("no offset tags under a 'hexedit' data tag");
+				for(int j=0;j<TmpData.Section.GetCount();j++)
+				{
+					if(TmpData.Section[j].GetCount() <= 0)
+						LOGERROR("empty offset tag under a 'hexedit' data tag");
+				}
+
+				if(TmpData.Source.GetCount() > TmpData.Section.GetCount())
+					LOGERROR("more source tags than offset tags under a 'hexedit' data tag");
+
+				if(TmpData.Source.GetCount() <= 0)
+					LOGERROR("no source tags under a 'hexedit' data tag");
+				for(int j=0;j<TmpData.Source.GetCount();j++)
+				{
+					if(TmpData.Source[j].GetCount() <= 0)
+						LOGERROR("empty source tag under a 'hexedit' data tag");
+				}
+			}//end hededit
 
 			if(TmpData.FileToModify.CompareNoCase(theDlg->Directory + "\\EXE\\Freelancer.ini") == 0)
 				Data.InsertAt(0,TmpData);
@@ -831,6 +887,8 @@ bool CModScript::Load(CString SD, CString SDTitle)
 			ReadmeLoc = "";
 	}
 
+	
+	
 	return true;
 }
 
@@ -1357,7 +1415,95 @@ bool CModScript::Activate(bool Test)
 						LineNumber = 0;
 					}
 				}
-			}
+			}//end sectionmodify
+			else if(Data[i].MethodType == 8) // hexedit
+			{
+				/*
+				int LineNumber = 0;
+				int SourceIndex = 0;
+				for(int l=0;l<Data[i].Section.GetCount();l++)
+				{
+					CMapStringToString *map = MakeMapFromStringArray(Data[i].Section[l], 1);
+					while(true)
+					{
+						if(!FileSearch(Data[i].Section[l][0], FileBuffer, LineNumber))
+						{
+							if(map)
+								delete map;
+							if(Data[i].Section[l].GetCount() <= 1)
+							{
+								LOGERROR2("Unable to find section '" + Data[i].Section[l][0] + "' in '" + Data[i].FileToModify + "'");
+							}
+							else
+							{
+								LOGERROR2("Unable to find section '" + Data[i].Section[l][0] + "'(...) in '" + Data[i].FileToModify + "'");
+							}
+						}
+
+						LineNumber++;
+
+						if(map)
+						{
+							CString tmp;
+							CMapStringToString::CPair *pPair = map->PGetFirstAssoc();
+							bool valid = true;
+							while(pPair)
+							{
+								if(!GetValue(pPair->key, tmp, FileBuffer, LineNumber) || tmp.CompareNoCase(pPair->value) != 0)
+								{
+									valid = false;
+									break;
+								}	
+								pPair = map->PGetNextAssoc(pPair);
+							}
+
+							if(valid)
+								break;	
+						}
+						else
+							break;
+					}
+					
+					if(map)
+						delete map;
+
+					// Alternate between section/source, putting any excess sections before the last source
+					if(SourceIndex + 1 < Data[i].Source.GetCount() || l + 1 == Data[i].Section.GetCount())
+					{
+						CMapStringToString *map = MakeMapFromStringArray(Data[i].Source[SourceIndex]);
+						if(map)
+						{
+							CString tmp;
+							CMapStringToString::CPair *pPair = map->PGetFirstAssoc();
+							CStringList prevKeys;
+							CString key;
+							while(pPair)
+							{
+								key = pPair->key;
+								key = key.Trim();
+								if(prevKeys.Find(key))
+									SetValue(key, pPair->value, FileBuffer, LineNumber, true);
+								else
+								{
+									SetValue(key, pPair->value, FileBuffer, LineNumber, false);
+									prevKeys.AddTail(key);
+								}
+
+								pPair = map->PGetNextAssoc(pPair);
+							}
+							delete map;
+						}
+						else
+						{
+							LOGERROR2("Invalid key/value pair in a source element ('" + Data[i].Source[SourceIndex][0] + "' (...)) under the section '" + Data[i].Section[l][0] + "' (which modifies '" + Data[i].FileToModify + "')");
+						}
+
+						SourceIndex++;
+						LineNumber = 0;
+					}
+					
+				}*/
+			}//end hexedit
 
 			if(i+1 < Data.GetCount() && !Data[i+1].Skip && Data[i].FileToModify.CompareNoCase(Data[i+1].FileToModify) == 0 && Data[i+1].MethodType != 2 && Data[i+1].MethodType != 4)
 				Sequential = true;
@@ -1677,6 +1823,14 @@ void CModScript::SetActivationState(bool state)
 		theDlg->Log("Error: can't find 'HKLM\\Software\\Freelancer Mod Manager' in the registry!");
 
 	Activated = state;
+
+	//use new listserver if chosen
+	if(theDlg->bUseNewListserver)
+	{
+		theDlg->ReplaceListserver();
+	}
+
+
 }
 
 int CModScript::CheckForConflicks(CModScript* ModScript)

@@ -13,7 +13,7 @@
 #undef APSTUDIO_READONLY_SYMBOLS
 
 /////////////////////////////////////////////////////////////////////////////
-// English (U.S.) resources
+// Englisch (USA) resources
 
 #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
 #ifdef _WIN32
@@ -84,10 +84,11 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION |
 CAPTION "About Freelancer Mod Manager"
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
-    ICON            IDR_MAINFRAME,IDC_STATIC,14,15,21,20
-    LTEXT           "Freelancer Mod Manager v1.4",IDC_STATIC,40,10,131,8,
-                    SS_NOPREFIX
-    LTEXT           "By Matthew ""IGx89"" Lieder",IDC_STATIC,51,25,119,8
+    ICON            IDR_MAINFRAME,IDC_STATIC,14,15,20,20
+    LTEXT           "Freelancer Mod Manager v1.5 beta 1",IDC_STATIC,40,10,
+                    131,8,SS_NOPREFIX
+    LTEXT           "By Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner",
+                    IDC_STATIC,51,25,162,8
     DEFPUSHBUTTON   "OK",IDOK,283,7,50,14,WS_GROUP
     LTEXT           "Uses the ZipArchive library by Tadeusz Dracz, CHyperLink by Chris Maunder, CButtonST by Davide Calabro, Splasher by PJ Naughter, ResizableLib by Paolo Messina, CSingleInstance by Justin Hallet, COptionTree by Matthew R. Miller, and LZMA SDK by Igor Pavlov",
                     IDC_STATIC,24,57,302,25
@@ -117,7 +118,7 @@ IDD_FLMODMANAGER_DIALOG DIALOGEX 0, 0, 470, 290
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_MINIMIZEBOX | WS_POPUP | 
     WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
-CAPTION "Freelancer Mod Manager v1.4 beta 4"
+CAPTION "Freelancer Mod Manager v1.5 beta 1"
 MENU IDR_MENU1
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
@@ -194,8 +195,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,4,0,0
- PRODUCTVERSION 1,4,0,0
+ FILEVERSION 1,5,0,0
+ PRODUCTVERSION 1,5,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -210,13 +211,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "by Matthew ""IGx89"" Lieder"
+            VALUE "CompanyName", "by Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner"
             VALUE "FileDescription", "Freelancer Mod Manager main executeable"
-            VALUE "FileVersion", "1.4"
+            VALUE "FileVersion", "1.5 beta 1"
             VALUE "InternalName", "FLModManager.exe"
             VALUE "OriginalFilename", "FLModManager.exe"
             VALUE "ProductName", "Freelancer Mod Manager"
-            VALUE "ProductVersion", "1.4"
+            VALUE "ProductVersion", "1.5 beta 1"
         END
     END
     BLOCK "VarFileInfo"
@@ -316,6 +317,11 @@ BEGIN
         MENUITEM "R&emember size of dialog",    ID_OPTIONS_ENABLESAVERESTORE
         MENUITEM "Enable caching (faster activation of mods that support it)", 
                                                 ID_OPTIONS_ENABLEMODCACHING
+        MENUITEM "Check for mod updates on activating", 
+                                                ID_OPTIONS_CHECKFORMODUPDATESONACTIVATING
+
+        MENUITEM "Ensure new listserver (fllistserver.com) will be used", 
+                                                ID_OPTIONS_USENEWLISTSERVER
         MENUITEM SEPARATOR
         MENUITEM "Choose a different &Freelancer directory", 
                                                 ID_OPTIONS_CHOOSEADIFFERENTFREELANCERDIRECTORY
@@ -342,8 +348,12 @@ BEGIN
         MENUITEM "Open &saved game folder\tCtrl-S", 
                                                 ID_TOOLS_OPENSAVEDGAMEFOLDER
         MENUITEM SEPARATOR
+        MENUITEM "Create &version.xml\tCtrl-V", ID_TOOLS_CREATEVERSIONXML
+        MENUITEM SEPARATOR
+        MENUITEM "Reloadmods\tF5",              ID_TOOLS_RELOADMODS
         MENUITEM "&Restore backups\tCtrl-R",    ID_TOOLS_RESTOREBACKUPS
         MENUITEM "&Clear mod cache\tCtrl-C",    ID_TOOLS_CLEARMODCACHE
+        MENUITEM "&Erase Log\tCtrl-E",          ID_TOOLS_ERASELOG
         MENUITEM "&Delete Autosave (might fix startup crash)", 
                                                 ID_TOOLS_DELETEAUTOSAVE
     END
@@ -357,7 +367,6 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Check for new version\\more official mods", 
                                                 ID_HELP_CHECKFORNEWVERSION
-        MENUITEM "Visit &LancersReactor.com",   ID_HELP_VISITLANCERSREACTOR
         MENUITEM SEPARATOR
         MENUITEM "&About/Donation info",        ID_HELP_ABOUT
     END
@@ -381,13 +390,16 @@ BEGIN
     "X",            ID_FILE_EXIT,           VIRTKEY, CONTROL, NOINVERT
     "D",            ID_FILE_LAUNCHFLSERVER, VIRTKEY, CONTROL, NOINVERT
     "F",            ID_FILE_LAUNCHFREELANCER, VIRTKEY, CONTROL, NOINVERT
+    "C",            ID_TOOLS_CLEARMODCACHE, VIRTKEY, CONTROL, NOINVERT
+    "V",            ID_TOOLS_CREATEVERSIONXML, VIRTKEY, CONTROL, NOINVERT
     "M",            ID_TOOLS_OPENMODSFOLDER, VIRTKEY, CONTROL, NOINVERT
     "S",            ID_TOOLS_OPENSAVEDGAMEFOLDER, VIRTKEY, CONTROL, NOINVERT
+    VK_F5,          ID_TOOLS_RELOADMODS,    VIRTKEY, NOINVERT
     "R",            ID_TOOLS_RESTOREBACKUPS, VIRTKEY, CONTROL, NOINVERT
-    "C",            ID_TOOLS_CLEARMODCACHE, VIRTKEY, CONTROL, NOINVERT
+    "E",            ID_TOOLS_ERASELOG,      VIRTKEY, CONTROL, NOINVERT
 END
 
-#endif    // English (U.S.) resources
+#endif    // Englisch (USA) resources
 /////////////////////////////////////////////////////////////////////////////
 
 

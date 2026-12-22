@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -17,13 +17,17 @@
 
 #pragma once
 
+#define MAX_NUM_MODS			300
+
 struct MSHeader
 {
 	double Version;
+	double ModVersion;
 	CString Name;
 	CString Author;
 	CString Description;
 	CString URL;
+	CString ModUpdateURL;
 	bool SaveSafe;
 	bool Exclusive;
 };

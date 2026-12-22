@@ -1,7 +1,7 @@
 // FLModManagerDlg.h : header file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -26,6 +26,7 @@
 #include "hyperlink.h"
 #include "Splasher.h"
 #include "ModListCtrl.h"
+#include "ModUpdater.h"
 #include <vector>
 
 #define FLMM_PROCESSCMDLINE		WM_USER+172
@@ -33,10 +34,11 @@
 #define ID_MM_SHOWMODFOLDER		WM_USER+174
 #define ID_MM_VIEWMODSTATS		WM_USER+175
 #define ID_MM_CLEARMODSCACHE	WM_USER+176
+#define ID_MM_MODUPDATE			WM_USER+177
 #define WM_CONTINUEAUTOMATION	WM_USER+180
 #define WM_UPDATEDATA			WM_USER+185
 
-#define MAX_NUM_MODS			300
+
 
 #define AUTOFLMM_NONE				0
 #define AUTOFLMM_START				1
@@ -120,6 +122,7 @@ public:
 	~CFLModManagerDlg();
 
 	bool Log(CString text, bool NewLine = true);
+	bool ClearLog();
 	afx_msg LRESULT UpdateDataMessage(WPARAM, LPARAM);
 
 // Dialog Data
@@ -137,7 +140,7 @@ protected:
 
 	HACCEL m_hAccel;
 
-	CModScript *ModScript[MAX_NUM_MODS];
+	//CModScript *ModScript[MAX_NUM_MODS];
 	int numScripts;
 
 	BYTE Conflicts[MAX_NUM_MODS][MAX_NUM_MODS];
@@ -158,6 +161,8 @@ public:
 	bool MoveSGs;
 	bool bEnableSaveRestore;
 	bool bEnableModCaching;
+	bool bAutoCheckforUpdates;
+	bool bUseNewListserver;
 
 	DWORD DMColor;
 	DWORD AMColor;
@@ -166,6 +171,8 @@ public:
 
 	bool Initialized;
 	bool ExitApp;
+
+	CModScript *ModScript[MAX_NUM_MODS];
 
 	afx_msg LRESULT ContinueAutomation(WPARAM state = AUTOFLMM_CONTINUE, LPARAM lParam = NULL);
 	afx_msg LRESULT AutoDeactivateMod(WPARAM wParam, LPARAM lParam);
@@ -177,8 +184,10 @@ private:
 	CString LogString;
 public:
 	CModListCtrl ModListCtrl;
+	CModUpdater ModUpdater;
 	void RefreshModList(void);
 	bool LoadMods(void);
+	bool LoadMod(int CurSel);
 	void RestoreBackups(CString Path,int &numRestored,int &numDirsDeleted);
 	afx_msg void OnBnClickedViewreadme();
 	afx_msg void OnFileExit();
@@ -245,6 +254,7 @@ public:
 	afx_msg void OnModMenuShowFolder();
 	afx_msg void OnModMenuViewStats();
 	afx_msg void OnModMenuClearModsCache();
+	afx_msg void OnModMenuModUpdate();
 
 private:
 	static UINT ModProcessingThread( LPVOID pParam );
@@ -254,6 +264,12 @@ private:
 public:
 	afx_msg void OnOptionsEnablemodcaching();
 	afx_msg void OnToolsClearmodcache();
+	afx_msg void OnToolsReloadmods();
+	afx_msg void OnToolsCreateVersionXML();
+	afx_msg void OnOptionsCheckformodupdatesonactivating();
+	afx_msg void OnOptionsUsenewlistserver();
+	void ReplaceListserver();
+	afx_msg void OnToolsEraselog();
 };
 
 extern CFLModManagerDlg *theDlg;

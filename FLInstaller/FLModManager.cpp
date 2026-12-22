@@ -1,7 +1,7 @@
 // FLModManager.cpp : Defines the class behaviors for the application.
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2008 Matthew Lieder
+// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -20,7 +20,7 @@
 #include "stdafx.h"
 #include "FLModManager.h"
 #include "FLModManagerDlg.h"
-#include "ZipArchive.h"
+#include "..\ZipArchive\ZipArchive.h"
 #include "Shlwapi.h"
 #include "IGRegistry.h"
 #include "MultiTimer.h"
@@ -93,6 +93,8 @@ BOOL CFLModManagerApp::InitInstance()
 		AfxMessageBox("Another instance of Freelancer Mod Manager is running.\n\nClick 'OK' once you've closed all other instances of FLMM.");
 	}
 
+
+
 	char buf[300];
 	CString tmp;
 	GetModuleFileName(NULL,buf,300);
@@ -108,12 +110,25 @@ BOOL CFLModManagerApp::InitInstance()
 
 	//int *iPtr = 0;
 	//*iPtr = 0;
-
-	dlg = new CFLModManagerDlg();
-	m_pMainWnd = dlg;
-	theDlg = dlg;
-	dlg->Create(IDD_FLMODMANAGER_DIALOG);
-
+	/*
+	// alpha check, don't foget to remove!
+	DWORD nSize; 
+	char user_name[255]; 
+	char user_tmp[255];
+	strcpy (user_tmp,"G");
+	strcat (user_tmp,"n");
+	strcat (user_tmp,"R");
+	puts(user_tmp);
+	nSize = sizeof(user_name); 
+	GetUserName(user_name, &nSize);
+	//if(strcmp(user_name, user_tmp) == 0)
+//	{
+	*/
+		dlg = new CFLModManagerDlg();
+		m_pMainWnd = dlg;
+		theDlg = dlg;
+		dlg->Create(IDD_FLMODMANAGER_DIALOG);
+//	}
 /*
 	CFLModManagerDlg dlg;
 	m_pMainWnd = &dlg;
@@ -464,6 +479,13 @@ CString ItoCS(int Int)
 {
 	CString Tmp;
 	Tmp.Format("%d",Int);
+	return Tmp;
+}
+
+CString DtoCS(double D)
+{
+	CString Tmp;
+	Tmp.Format("%.2f",D);
 	return Tmp;
 }
 

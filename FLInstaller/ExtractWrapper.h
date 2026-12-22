@@ -1,7 +1,7 @@
 
 #pragma once
 
-#include "ZipArchive.h"
+#include "..\ZipArchive\ZipArchive.h"
 
 #define _LZMA_SYSTEM_SIZE_T
 #include "7z_c\7zCrc.h"

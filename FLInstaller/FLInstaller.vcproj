@@ -4,7 +4,6 @@
 	Version="7.10"
 	Name="FLModManager"
 	ProjectGUID="{D4F57027-B5A2-4274-8139-F51DE1C3706C}"
-	RootNamespace="FLModManager"
 	Keyword="MFCProj">
 	<Platforms>
 		<Platform
@@ -21,7 +20,6 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
-				AdditionalIncludeDirectories="&quot;$(ProjectDir)\..\ZipArchive&quot;"
 				PreprocessorDefinitions="WIN32;_WINDOWS;_DEBUG"
 				MinimalRebuild="TRUE"
 				BasicRuntimeChecks="3"
@@ -83,7 +81,6 @@
 				InlineFunctionExpansion="1"
 				OmitFramePointers="TRUE"
 				OptimizeForWindowsApplication="TRUE"
-				AdditionalIncludeDirectories="&quot;$(ProjectDir)\..\ZipArchive&quot;"
 				PreprocessorDefinitions="WIN32;_WINDOWS;NDEBUG"
 				StringPooling="TRUE"
 				MinimalRebuild="FALSE"
@@ -146,6 +143,9 @@
 				RelativePath="BtnST.cpp">
 			</File>
 			<File
+				RelativePath=".\Crc32Dynamic.cpp">
+			</File>
+			<File
 				RelativePath=".\ExtractWrapper.cpp">
 			</File>
 			<File
@@ -179,7 +179,13 @@
 				RelativePath="ModScript.cpp">
 			</File>
 			<File
+				RelativePath=".\ModUpdater.cpp">
+			</File>
+			<File
 				RelativePath="ProgressDlg.cpp">
+			</File>
+			<File
+				RelativePath=".\readahead.cpp">
 			</File>
 			<File
 				RelativePath="ResDll.cpp">
@@ -219,6 +225,9 @@
 				RelativePath="BtnST.h">
 			</File>
 			<File
+				RelativePath=".\Crc32Dynamic.h">
+			</File>
+			<File
 				RelativePath=".\ExtractWrapper.h">
 			</File>
 			<File
@@ -252,10 +261,16 @@
 				RelativePath="ModScript.h">
 			</File>
 			<File
+				RelativePath=".\ModUpdater.h">
+			</File>
+			<File
 				RelativePath="MultiTimer.h">
 			</File>
 			<File
 				RelativePath="ProgressDlg.h">
+			</File>
+			<File
+				RelativePath=".\readahead.h">
 			</File>
 			<File
 				RelativePath="resdll.h">
