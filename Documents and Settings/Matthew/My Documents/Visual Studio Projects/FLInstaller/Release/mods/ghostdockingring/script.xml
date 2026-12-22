@@ -1,0 +1,18 @@
+<script>
+<header name="Ghost Docking Ring" savesafe="true">
+<scriptversion>
+1.4
+</scriptversion>
+<author>
+IGx89, Wanderer
+</author>
+<description>
+Activate this mod if you're having
+problems getting through the
+docking ring with a ship
+</description>
+</header>
+
+<data file="DATA\SOLAR\DOCKABLE\docking_ringx2_lod.sur" method="renamefile" newfilename="DATA\SOLAR\DOCKABLE\docking_ringx2_lod_.sur" />
+
+</script>

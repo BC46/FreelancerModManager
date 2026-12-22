@@ -1,0 +1,92 @@
+<script>
+<header name="Friendly Universe">
+<scriptversion>
+1.0
+</scriptversion>
+<author>
+Tygrys
+</author>
+<description>
+Killing Nomads will make everybody love you.
+Nomads will also be happy ;)
+
+Kill about 20 and you are green to everyone. Could be used with other mods, especially Freelancer Massive Addon by Tygrys.
+
+Beware - when you fire at the Nomad in the group, the whole group will go red and attack you.
+</description>
+</header>
+
+<data file="data\missions\empathy.ini" method="sectionreplace">
+<section>
+[RepChangeEffects]
+group = fc_n_grp
+</section>
+<dest>
+group = fc_n_grp
+</dest>
+<source>
+group = fc_n_grp
+event = object_destruction, 0.300000
+event = random_mission_success, 0.028000
+event = random_mission_failure, -0.045000
+event = random_mission_abortion, -0.067500
+empathy_rate = li_n_grp, 0.5
+empathy_rate = li_lsf_grp, 0.5
+empathy_rate = li_p_grp, 0.5
+empathy_rate = br_n_grp, 0.5
+empathy_rate = br_p_grp, 0.5
+empathy_rate = ku_n_grp, 0.5
+empathy_rate = ku_p_grp, 0.5
+empathy_rate = rh_n_grp, 0.5
+empathy_rate = rh_p_grp, 0.5
+empathy_rate = co_shi_grp, 0.5
+empathy_rate = co_khc_grp, 0.5
+empathy_rate = co_kt_grp, 0.5
+empathy_rate = br_m_grp, 0.5
+empathy_rate = co_me_grp, 0.5
+empathy_rate = co_be_grp, 0.5
+empathy_rate = co_rs_grp, 0.5
+empathy_rate = co_vr_grp, 0.5
+empathy_rate = co_ni_grp, 0.5
+empathy_rate = rh_m_grp, 0.5
+empathy_rate = co_ti_grp, 0.5
+empathy_rate = co_ic_grp, 0.5
+empathy_rate = co_ss_grp, 0.5
+empathy_rate = co_hsp_grp, 0.5
+empathy_rate = co_alg_grp, 0.5
+empathy_rate = co_os_grp, 0.5
+empathy_rate = co_nws_grp, 0.5
+empathy_rate = fc_c_grp, 0.5
+empathy_rate = fc_ou_grp, 0.5
+empathy_rate = fc_rh_grp, 0.5
+empathy_rate = fc_bd_grp, 0.5
+empathy_rate = fc_j_grp, 0.5
+empathy_rate = fc_h_grp, 0.5
+empathy_rate = fc_m_grp, 0.5
+empathy_rate = fc_x_grp, 0.5
+empathy_rate = fc_b_grp, 0.5
+empathy_rate = fc_g_grp, 0.5
+empathy_rate = fc_lh_grp, 0.5
+empathy_rate = fc_u_grp, 0.5
+empathy_rate = fc_gc_grp, 0.5
+empathy_rate = fc_lwb_grp, 0.5
+empathy_rate = fc_fa_grp, 0.5
+empathy_rate = fc_lr_grp, 0.5
+empathy_rate = fc_or_grp, 0.5
+empathy_rate = gd_gm_grp, 0.5
+empathy_rate = fc_uk_grp, 0.5
+empathy_rate = fc_ln_grp, 1
+empathy_rate = fc_kn_grp, 1
+empathy_rate = fc_rn_grp, 1
+empathy_rate = fc_ouk_grp, 0.5
+empathy_rate = fc_q_grp, 0.5
+empathy_rate = fc_f_grp, 0.5
+empathy_rate = gd_im_grp, 0.5
+empathy_rate = gd_z_grp, 0.5
+empathy_rate = gd_bh_grp, 0.5
+
+[DDRepChangeEffects]
+group = fc_nn_grp
+</source>
+</data>
+</script>

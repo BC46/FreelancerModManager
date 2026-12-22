@@ -1,0 +1,438 @@
+<script>
+<header name="Realistic Battleship Mod (cheap)">
+<scriptversion>
+1.0
+</scriptversion>
+<author>
+Wanderer
+</author>
+<modurl>
+http://lancersreactor.com/t/forum/topic.asp?Topic_ID=9506&Forum_ID=18
+</modurl>
+<description>
+Realistic Battleship Mod (cheap)
+Converted by IGx89
+</description>
+</header>
+
+<data file="data\ships\shiparch.ini" method="append">
+<source>
+[Ship]
+ids_name = 237043
+ids_info = 66584
+nickname = or_dreadnaught_ship
+LODranges = 0, 600, 800, 1000, 1500, 2000, 3000, 20000
+msg_id_prefix = gcs_refer_shiparch_Ordb
+mission_property = can_use_berths
+type = FREIGHTER
+DA_archetype = ships\order\or_osiris\or_osiris.cmp
+material_library = Ships\order\or_ships.mat
+material_library = fx\envmapbasic.mat
+envmap_material = envmapbasic
+explosion_arch = explosion_instant
+fuse = o_osiris_fuse, 0.500000, 1
+fuse = or_osiris_burning_fuse03, 0.000000, 17325
+surface_hit_effects = 0, small_hull_hit_light01, small_hull_hit_light02, small_hull_hit_light03
+surface_hit_effects = 150, small_hull_hit_medium01, small_hull_hit_medium02, small_hull_hit_medium03
+surface_hit_effects = 300, small_hull_hit_heavy01, small_hull_hit_heavy02, small_hull_hit_heavy03
+steering_torque = 250000000.000000, 250000000.000000, 250000000.000000
+rotation_inertia = 2540999936.000000, 25806999552.000000, 638700032.000000
+angular_drag = 4000000000.000000, 4000000000.000000, 4000000000.000000
+linear_drag = 2.000000
+nudge_force = 360000.000000
+strafe_force = 3000000
+nanobot_limit = 100
+shield_limit = 100
+mass = 100000.000000
+hold_size = 1000000
+bay_door_anim = Sc_open baydoor
+bay_doors_open_snd = hanger_doors_opening
+bay_doors_close_snd = hanger_doors_closing
+HP_bay_surface = HpBayDoor01
+HP_bay_external = HpBayDoor02
+HP_tractor_source = HpTractor_Source
+num_exhaust_nozzles = 1
+hit_pts = 69300
+cockpit = cockpits\liberty\or_dreadnaught.ini
+camera_offset = 80, 370
+camera_angular_acceleration = 0.050000
+camera_horizontal_turn_angle = 23
+camera_vertical_turn_up_angle = 5
+camera_vertical_turn_down_angle = 30
+camera_turn_look_ahead_slerp_amount = 1.000000
+hp_type = hp_turret_special_10, HpTurret_O1_01
+hp_type = hp_turret_special_10, HpTurret_O2_01
+hp_type = hp_turret_special_8, HpTurret_O4_01
+hp_type = hp_turret_special_8, HpTurret_O4_02
+hp_type = hp_turret_special_8, HpTurret_O4_03
+hp_type = hp_turret_special_8, HpTurret_O4_04
+hp_type = hp_turret_special_9, HpTurret_O3_01
+hp_type = hp_turret_special_9, HpTurret_O3_02
+shield_link = l_freighter_shield01, HpMount, HpEngine01, HpEngine02, HpEngine03, HpEngine04
+hp_type = hp_freighter_shield_special_10, HpEngine01, HpEngine02, HpEngine03, HpEngine04
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\goods.ini" method="append">
+<source>
+[Good]
+nickname = or_dreadnaught
+category = shiphull
+ship = or_dreadnaught_ship
+price = 150
+ids_name = 12018
+item_icon = Equipment\models\commodities\nn_icons\bw_freighter.3dba
+
+[Good]
+nickname = or_dreadnaught_package
+category = ship
+hull = or_dreadnaught
+addon = ge_s_scanner_01
+addon = infinite_power
+addon = ge_s_tractor_01
+addon = ge_obat_engine_01
+addon = sfx_rumble_battleship
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\engine_equip.ini" method="append">
+<source>
+[Engine]
+nickname = ge_obat_engine_01
+ids_name = 263888
+ids_info = 264888
+volume = 400.000000
+mass = 10
+max_force = 9000000
+linear_drag = 100000
+reverse_fraction = 0.500000
+flame_effect = gf_li_largeengine02
+cruise_charge_time = 10
+cruise_power_usage = 20
+rumble_sound = rumble_battleship
+indestructible = false
+outside_cone_attenuation = -3
+inside_sound_cone = 90
+outside_sound_cone = 270
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\weapon_good.ini" method="append">
+<source>
+[Good]
+nickname = or_battleship_turret01
+equipment = or_battleship_turret01
+category = equipment
+price = 250
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db
+combinable = false
+ids_name = 263379
+ids_info = 264379
+shop_archetype = equipment\models\turret\li_turret01.cmp
+material_library = equipment\models\li_turret.mat
+
+[Good]
+nickname = or_battleship_turret04
+equipment = or_battleship_turret04
+category = equipment
+price = 150
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db
+combinable = false
+ids_name = 263382
+ids_info = 264382
+shop_archetype = equipment\models\turret\li_turret04.cmp
+material_library = equipment\models\li_turret.mat
+
+
+[Good]
+nickname = or_battleship_missile_turret01
+equipment = or_battleship_missile_turret01
+category = equipment
+price = 200
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db
+combinable = false
+ids_name = 263384
+ids_info = 264384
+shop_archetype = equipment\models\turret\li_turret04b.cmp
+material_library = equipment\models\li_turret.mat
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\weapon_equip.ini" method="append">
+<source>
+[Munition]
+nickname = or_battleship_turret01_ammo
+hp_type = hp_gun
+requires_ammo = false
+hit_pts = 2
+hull_damage = 10000.500000
+energy_damage = 0
+one_shot_sound = fire_capship_forward_gun
+munition_hit_effect = li_capgun_01_impact
+const_effect = li_cruiser_maingun
+lifetime = 3.500000
+force_gun_ori = false
+mass = 1
+volume = 0.000100
+
+[Gun]
+nickname = or_battleship_turret01
+ids_name = 263379
+ids_info = 264379
+DA_archetype = equipment\models\turret\li_turret01.cmp
+material_library = equipment\models\li_turret.mat
+HP_child = HPConnect
+hit_pts = 4800
+explosion_resistance = 1.000000
+debris_type = debris_turret_huge
+parent_impulse = 20
+child_impulse = 80
+volume = 50.000000
+mass = 10
+hp_gun_type = hp_turret_special_10
+damage_per_fire = 0
+power_usage = 0
+refire_delay = 5.000000
+muzzle_velocity = 1500
+toughness = 2.500000
+flash_particle_name = li_capgun_01_flash
+flash_radius = 15
+light_anim = l_gun01_flash
+projectile_archetype = or_battleship_turret01_ammo
+separation_explosion = sever_debris
+auto_turret = true
+turn_rate = 90
+lootable = false
+
+[LOD]
+obj = Root
+LODranges = 0, 1200
+
+[LOD]
+obj = barrel
+LODranges = 0, 1000
+
+[Munition]
+nickname = or_battleship_turret04_ammo
+hp_type = hp_gun
+requires_ammo = false
+hit_pts = 2
+hull_damage = 140.799999
+energy_damage = 0
+one_shot_sound = fire_capship
+munition_hit_effect = li_capgun_01_impact
+const_effect = li_capgun_01_proj
+lifetime = 1.500000
+force_gun_ori = false
+mass = 1
+volume = 0.000100
+
+[Gun]
+nickname = or_battleship_turret04
+ids_name = 263382
+ids_info = 264382
+DA_archetype = equipment\models\turret\li_turret04.cmp
+material_library = equipment\models\li_turret.mat
+HP_child = HPConnect
+hit_pts = 4800
+explosion_resistance = 1.000000
+debris_type = debris_turret_small
+parent_impulse = 20
+child_impulse = 80
+volume = 50.000000
+mass = 10
+hp_gun_type = hp_turret_special_8
+damage_per_fire = 0
+power_usage = 0
+refire_delay = 0.150000
+muzzle_velocity = 1500.199951
+toughness = 0.800000
+flash_particle_name = li_capgun_01_flash
+flash_radius = 15
+light_anim = l_gun01_flash
+projectile_archetype = or_battleship_turret04_ammo
+separation_explosion = sever_debris
+auto_turret = true
+turn_rate = 90
+lootable = false
+
+[LOD]
+obj = Root
+LODranges = 0, 450
+
+[LOD]
+obj = barrel
+LODranges = 0, 500
+
+[Motor]
+nickname = or_battleship_missile_turret01_motor
+lifetime = 1.875000
+accel = 250.111099
+delay = 0
+
+[Explosion]
+nickname = or_battleship_missile_turret01_explosion
+effect = ku_torpedo01_impact
+lifetime = 0.000000, 0.000000
+process = disappear
+strength = 100
+radius = 30
+hull_damage = 1867.500000
+energy_damage = 0
+impulse = 0
+
+[Munition]
+nickname = or_battleship_missile_turret01_ammo
+explosion_arch = or_battleship_missile_turret01_explosion
+hp_type = hp_gun
+requires_ammo = false
+hit_pts = 2
+one_shot_sound = fire_missile_regular
+detonation_dist = 4
+lifetime = 30.375000
+Motor = or_battleship_missile_turret01_motor
+force_gun_ori = false
+const_effect = li_missile02_drive
+HP_trail_parent = HPExhaust
+seeker = LOCK
+time_to_lock = 0
+seeker_range = 3500
+seeker_fov_deg = 180
+max_angular_velocity = 30.903330
+DA_archetype = equipment\models\weapons\li_rad_missile.3db
+material_library = equipment\models\li_equip.mat
+mass = 1
+volume = 0.000100
+
+[Gun]
+nickname = or_battleship_missile_turret01
+ids_name = 263384
+ids_info = 264384
+DA_archetype = equipment\models\turret\li_turret04.cmp
+material_library = equipment\models\li_turret.mat
+HP_child = HPConnect
+hit_pts = 4800
+explosion_resistance = 1.000000
+debris_type = debris_turret_small
+parent_impulse = 20
+child_impulse = 80
+volume = 50.000000
+mass = 10
+hp_gun_type = hp_turret_special_9
+damage_per_fire = 0
+power_usage = 0
+refire_delay = 0.500000
+muzzle_velocity = 66.699997
+toughness = 1.600000
+light_anim = l_gun01_flash
+projectile_archetype = or_battleship_missile_turret01_ammo
+separation_explosion = sever_debris
+auto_turret = true
+turn_rate = 90
+lootable = false
+
+[LOD]
+obj = Root
+LODranges = 0, 450
+
+[LOD]
+obj = barrel
+LODranges = 0, 500
+</source>
+</data>
+
+<data file="data\equipment\st_equip.ini" method="append">
+<source>
+[ShieldGenerator]
+nickname = shield01_mark10_cap
+ids_name = 263818
+ids_info = 264818
+DA_archetype = equipment\models\st\li_refractor_shield.3db
+material_library = equipment\models\li_equip.mat
+HP_child = HpConnect
+hit_pts = 6752
+explosion_resistance = 0.500000
+debris_type = debris_normal
+parent_impulse = 20
+child_impulse = 80
+volume = 0.000000
+mass = 10
+regeneration_rate = 1500
+max_capacity = 30000
+toughness = 500
+hp_type = hp_capital_shield_special_10
+offline_rebuild_time = 30
+offline_threshold = 0.150000
+constant_power_draw = 0
+rebuild_power_draw = 10
+shield_type = S_Graviton01
+shield_collapse_sound = shield_offline
+shield_rebuilt_sound = shield_rebuilt
+shield_hit_effects = 0, gf_pi_shield01
+shield_hit_effects = 100, gf_pi_shield02
+shield_hit_effects = 500, gf_pi_shield03
+separation_explosion = sever_debris
+LODranges = 0, 20
+lootable = true
+</source>
+</data>
+
+<data file="data\equipment\st_good.ini" method="append">
+<source>
+[Good]
+nickname = shield01_mark10_cap
+equipment = shield01_mark10_cap
+category = equipment
+price = 500
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_shieldgen.3db
+combinable = false
+ids_name = 263818
+ids_info = 264818
+shop_archetype = equipment\models\st\li_refractor_shield.3db
+material_library = equipment\models\li_equip.mat
+</source>
+</data>
+
+<data file="data\equipment\market_misc.ini" method="sectionappend">
+<section>
+[BaseGood]
+base = Li01_01_base
+</section>
+<source>
+MarketGood = shield01_mark10_cap, 0, -1, 10, 10, 0, 1
+MarketGood = or_battleship_turret01, 0, -1, 10, 10, 0, 1
+MarketGood = or_battleship_turret04, 0, -1, 10, 10, 0, 1
+MarketGood = or_battleship_missile_turret01, 0, -1, 10, 10, 0, 1
+</source>
+</data>
+
+<data file="data\cockpits\liberty\or_dreadnaught.ini" method="append" newfile="true">
+<source>
+[Cockpit]
+mesh = cockpits\liberty\models\li_freighter_cockpit.cmp
+int_brightness = 0.500000
+head_turn = 30, 10
+
+[CockpitCamera]
+
+[TurretCamera]
+tether = 0.000000, 50, 380
+yaw_rotate_speed = 2.000000
+pitch_rotate_speed = 1.500000
+accel_speed = 5
+</source>
+</data>
+
+<data file="data\equipment\market_ships.ini" method="sectionreplace">
+<section>
+[BaseGood]
+base = Li01_01_base
+</section>
+<dest>
+marketgood = lf_package, 1, -1, 1, 1, 0, 1, 1
+</dest>
+<source>
+marketgood = or_dreadnaught_package, 0, -1, 1, 1, 0, 1, 1 
+</source>
+</data>
+</script>

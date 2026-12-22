@@ -1,0 +1,508 @@
+FLModManager caused an Access Violation (0xc0000005) 
+in module FLModManager.exe at 001b:00407527.
+
+Exception handler called in ExceptionAttacher.cpp - AfxWinMain.
+Error occurred at 11/8/2005 15:56:12.
+c:\Documents and Settings\Matthew\My Documents\Visual Studio Projects\FLInstaller\Release\FLModManager.exe, run by Matthew.
+Operating system:  Windows XP (5.1.2600).
+1 processor(s), type 586.
+54% memory in use.
+1024 MBytes physical memory.
+470 MBytes physical memory free.
+2466 MBytes paging file.
+1945 MBytes paging file free.
+2048 MBytes user address space.
+2015 MBytes user address space free.
+Write to location 00463bca caused an access violation.
+
+Context:
+EDI:    0x003a5710  ESI: 0x003a275c  EAX:   0x00463bca
+EBX:    0x77d61adf  ECX: 0x003a5700  EDX:   0x00060000
+EIP:    0x00407527  EBP: 0x00c80048  SegCs: 0x0000001b
+EFlags: 0x00010246  ESP: 0x0012f660  SegSs: 0x00000023
+
+Bytes at CS:EIP:
+c7 00 38 00 00 00 e8 8c 9f 05 00 8b 40 08 68 81 
+
+Stack:
+0x0012f660: 00000000 0045ce91 0012f6c0 009a05b0 ......E.........
+0x0012f670: 00458b0a 003a5710 0012f71c 00463bca ..E..W:......;F.
+0x0012f680: 0045d9f5 0046c264 0012f71c 00466ee3 ..E.d.F......nF.
+0x0012f690: ffffffff 0045cebf 77d48734 009105f2 ......E.4..w....
+0x0012f6a0: 00000110 009a05b0 00000000 0045ce91 ..............E.
+0x0012f6b0: dcbaabcd 009a05b0 00000000 0045ce91 ..............E.
+0x0012f6c0: 0012f72c 77d545e4 0045ce91 009105f2 ,....E.w..E.....
+0x0012f6d0: 00000110 009a05b0 00000000 00000110 ................
+0x0012f6e0: 009105f2 00896180 00000014 00000001 .....a..........
+0x0012f6f0: 00000000 00000000 00000010 00000001 ................
+0x0012f700: 00000000 00000000 00000001 00000000 ................
+0x0012f710: 00000000 0012f6dc 0012f284 0012f814 ................
+0x0012f720: 77d70467 77d541b0 00000000 0012f774 g..w.A.w....t...
+0x0012f730: 77d53fd9 00000000 0045ce91 009105f2 .?.w......E.....
+0x0012f740: 00000110 009a05b0 00000000 00896194 .............a..
+0x0012f750: 0012f77c 0012f7f8 77d6e54f 00000000 |.......O..w....
+0x0012f760: 00000002 00000002 00000000 00000005 ................
+0x0012f770: 009105f2 0012f790 77d6e571 00000000 ........q..w....
+0x0012f780: 00000110 009a05b0 00000000 00000001 ................
+0x0012f790: 0012f7bc 77d48734 009105f2 00000110 ....4..w........
+0x0012f7a0: 009a05b0 00000000 77d6e54f dcbaabcd ........O..w....
+0x0012f7b0: 00000000 0012f7f8 77d6e54f 0012f824 ........O..w$...
+0x0012f7c0: 77d48816 77d6e54f 009105f2 00000110 ...wO..w........
+0x0012f7d0: 009a05b0 00000000 00000110 77d6e54f ............O..w
+0x0012f7e0: 0045d1e4 00000014 00000001 00000000 ..E.............
+0x0012f7f0: 00000000 00000010 00000000 7742b306 ..............Bw
+0x0012f800: 00000001 00000000 00000000 0012f7d8 ................
+0x0012f810: 0012f284 0012f938 77d70467 77d48830 ....8...g..w0..w
+0x0012f820: 00000000 0012f854 77d4c63f 00000000 ....T...?..w....
+0x0012f830: 77d6e54f 009105f2 00000110 009a05b0 O..w............
+0x0012f840: 00000000 00000000 00000000 00c80048 ............H...
+0x0012f850: 00c80048 0012f874 77d4e905 77d6e54f H...t......wO..w
+0x0012f860: 009105f2 00000110 009a05b0 00000000 ................
+0x0012f870: 00000001 0012f894 004575af 77d6e54f .........uE.O..w
+0x0012f880: 009105f2 00000110 009a05b0 00000000 ................
+0x0012f890: 00c80048 0012f944 00458af8 00000110 H...D.....E.....
+0x0012f8a0: 009a05b0 00000000 00c80048 0045d238 ........H...8.E.
+0x0012f8b0: 00c80048 00000000 0045a492 009a05b0 H.........E.....
+0x0012f8c0: 00000000 00c80048 00c80048 00156500 ....H...H....e..
+0x0012f8d0: 00000000 0015ac80 00000000 00000000 ................
+0x0012f8e0: 773f8b56 0012f91c 77d488d1 008f10e8 V.?w.......w....
+0x0012f8f0: 00000000 00c80048 00896180 0012f918 ....H....a......
+0x0012f900: 77d48b26 00896180 fffffff0 00000001 &..w.a..........
+0x0012f910: 00c80048 00c80048 0012f950 77d49488 H...H...P......w
+0x0012f920: 00896180 fffffff0 77d49491 00c80048 .a.........wH...
+0x0012f930: 0046c288 00000000 0012f9b8 00463c38 ..F.........8<F.
+0x0012f940: ffffffff 0012f964 00457810 00000110 ....d....xE.....
+0x0012f950: 009a05b0 0046c2f0 0012f960 00000110 ......F.`.......
+0x0012f960: 00000000 0012f9c4 004591a5 00000110 ..........E.....
+0x0012f970: 009a05b0 00000000 0012fa4c 009105f2 ........L.......
+0x0012f980: 00000000 00000000 00000000 00000000 ................
+0x0012f990: 00000000 00000000 00000000 00000000 ................
+0x0012f9a0: 00000000 00000000 000002c9 0000020d ................
+0x0012f9b0: 00156500 0012f978 0012fa68 00463bd4 .e..x...h....;F.
+0x0012f9c0: 00000000 0012f9e4 00459235 84ce004c ........5.E.L...
+0x0012f9d0: 009105f2 00000110 009a05b0 00000000 ................
+0x0012f9e0: 00459201 0012fa10 77d48734 009105f2 ..E.....4..w....
+0x0012f9f0: 00000110 009a05b0 00000000 00459201 ..............E.
+0x0012fa00: dcbaabcd 00000000 0012fa4c 00459201 ........L.....E.
+0x0012fa10: 0012fa78 77d48816 00459201 009105f2 x......w..E.....
+0x0012fa20: 00000110 009a05b0 00000000 00000000 ................
+0x0012fa30: 009105f2 0049364c 00000014 00000001 ....L6I.........
+0x0012fa40: 00000000 00000000 00000010 00000000 ................
+0x0012fa50: 0e7d014f 00000001 00000000 00000000 O.}.............
+0x0012fa60: 0012fa2c 0012f284 0012fabc 77d70467 ,...........g..w
+0x0012fa70: 77d48830 00000000 0012facc 77d4b4c0 0..w...........w
+0x0012fa80: 00000000 00459201 009105f2 00000110 ......E.........
+0x0012fa90: 009a05b0 00000000 00896194 00000001 .........a......
+0x0012faa0: 00000110 00896180 0049364c 00040000 .....a..L6I.....
+0x0012fab0: 00000000 0012faa0 0012f284 0012fcb4 ................
+0x0012fac0: 77d70467 77d4b4d0 ffffffff 0012faf4 g..w...w........
+0x0012fad0: 77d4b50c 00896180 00000110 009a05b0 ...w.a..........
+0x0012fae0: 00000000 00459201 00000000 00000000 ......E.........
+0x0012faf0: 00000000 0012fb54 7c90eae3 0012fb04 ....T......|....
+0x0012fb00: 00000018 00896180 00000110 009a05b0 .....a..........
+0x0012fb10: 00000000 00459201 77d4b473 77d494be ......E.s..w...w
+0x0012fb20: 77d4d4e4 009105f2 00000110 009a05b0 ...w............
+0x0012fb30: 00000000 00000000 000002b0 00000000 ................
+0x0012fb40: 009a05b0 00896180 0049364c 009105f2 .....a..L6I.....
+0x0012fb50: 00010000 0012fc0c 77d54e28 00896180 ........(N.w.a..
+0x0012fb60: 00000110 009a05b0 00000000 00000000 ................
+0x0012fb70: 00000000 00c80048 00493140 00000000 ....H...@1I.....
+0x0012fb80: 80000000 00000022 00000024 00493478 ...."...$...x4I.
+0x0012fb90: 00000018 00400000 00000050 00000052 ......@.P...R...
+0x0012fba0: 004935f8 40000400 00400000 00000000 .5I....@..@.....
+0x0012fbb0: 00000000 00000000 00000004 50020000 ...............P
+0x0012fbc0: 01c501bb 000d00d5 000003f6 00000006 ................
+0x0012fbd0: 0049364a 00000000 00000000 000002c7 J6I.............
+0x0012fbe0: 0000020b c30a1658 0000000d ffff0001 ....X...........
+0x0012fbf0: 00000000 00050101 80ca00cc 00000000 ................
+0x0012fc00: 02c70000 0012020b 00000007 0012fc30 ............0...
+0x0012fc10: 77d5514c 00000000 00896180 0000050c LQ.w.....a......
+0x0012fc20: 009105f2 0045ce91 00000000 00000003 ......E.........
+0x0012fc30: 0012fc50 77d69b1b 00400000 00493140 P......w..@.@1I.
+0x0012fc40: 00000000 0045ce91 00000000 00000002 ......E.........
+0x0012fc50: 0012fcc0 0045d560 00400000 00493140 ....`.E...@.@1I.
+0x0012fc60: 00000000 0045ce91 00000000 00c80048 ......E.....H...
+0x0012fc70: 00c80048 00493140 ffffffff 7c912937 H...@1I.....7).|
+0x0012fc80: 0012fcb8 0012fcbc 004627c4 0048226c .........'F.l"H.
+0x0012fc90: 00c80048 001576d0 00000000 00000000 H....v..........
+0x0012fca0: 00c80048 003a2648 00000008 00000000 H...H&:.........
+0x0012fcb0: 0012fc6c 0012fe5c 00463e92 00000001 l...\....>F.....
+0x0012fcc0: 0012fe98 0045d7a8 00493140 00c80048 ......E.@1I.H...
+0x0012fcd0: 00400000 00c80048 0045d7cb 00493140 ..@.H.....E.@1I.
+0x0012fce0: 00000000 00000000 00400000 00400000 ..........@...@.
+0x0012fcf0: 0045d82e 00493140 00000000 00400000 ..E.@1I.......@.
+0x0012fd00: 00484a38 003a2568 7ffd6000 00404db5 8JH.h%:..`...M@.
+0x0012fd10: 00000085 00000000 00484a38 ffffffff ........8JH.....
+0x0012fd20: 003a2568 003a2568 00c80048 445c3a63 h%:.h%:.H...c:\D
+0x0012fd30: 6d75636f 73746e65 646e6120 74655320 ocuments and Set
+0x0012fd40: 676e6974 614d5c73 65687474 794d5c77 tings\Matthew\My
+0x0012fd50: 636f4420 6e656d75 565c7374 61757369  Documents\Visua
+0x0012fd60: 7453206c 6f696475 6f725020 7463656a l Studio Project
+0x0012fd70: 4c465c73 74736e49 656c6c61 65525c72 s\FLInstaller\Re
+0x0012fd80: 7361656c 4c465c65 4d646f4d 67616e61 lease\FLModManag
+0x0012fd90: 652e7265 7c006578 77dd6a18 77dd6a51 er.exe.|.j.wQj.w
+0x0012fda0: 00150000 80000001 00000058 00000018 ........X.......
+0x0012fdb0: 00000058 0012fe14 00010040 00000010 X.......@.......
+0x0012fdc0: 0012fd1c 00780078 0012fe88 7c90ee18 ....x.x........|
+0x0012fdd0: 7c910570 ffffffff 7c91056d 7c9109bc p..|....m..|...|
+0x0012fde0: 00150000 00000000 00157ad0 0012fdfc .........z......
+0x0012fdf0: 7c910992 00157ad0 0046bf50 0012fe20 ...|.z..P.F. ...
+0x0012fe00: 77dd76f7 0012fe14 00000000 0047eb34 .v.w........4.G.
+0x0012fe10: 0047eb4c 00000000 00000000 00000000 L.G.............
+0x0012fe20: 0012fe5c 004618cf 80000001 00000006 \.....F.........
+0x0012fe30: 00000006 0012fe5c 00461949 00000000 ....\...I.F.....
+0x0012fe40: ffffffff 7ffd6000 00000004 00484a38 .....`......8JH.
+0x0012fe50: 00000000 00000000 531dfb42 0012fe88 ........B..S....
+0x0012fe60: 00466e33 00000000 0042d84c 7c80b529 3nF.....L.B.)..|
+0x0012fe70: 00000000 7ffd6000 00484a38 ffffffff .....`..8JH.....
+0x0012fe80: 0012fe6c 0012f284 0012ffb0 004479c4 l............yD.
+0x0012fe90: 00474878 00000000 0012ffc0 00447879 xHG.........yxD.
+0x0012fea0: 00400000 00000000 0015237c 00000005 ..@.....|#......
+0x0012feb0: 00000094 00000005 00000001 00000a28 ............(...
+0x0012fec0: 00000002 76726553 20656369 6b636150 ....Service Pack
+0x0012fed0: 00003220 e3382000 e3383000 e3384000  2... 8..08..@8.
+0x0012fee0: e3385000 e3386000 e3387000 e3388000 .P8..`8..p8...8.
+0x0012fef0: e3389000 e338a000 e338b000 0000067c ..8...8...8.|...
+0x0012ff00: 839ae158 839ae188 ffffffff f6f05c08 X............\..
+0x0012ff10: 83d2e1e0 00000300 0000c0e5 00000001 ................
+0x0012ff20: 0000000a 00000000 01f62000 00002382 ......... ...#..
+0x0012ff30: 80887880 f6f05c48 80871fc1 86ff2000 .x..H\....... ..
+0x0012ff40: 0044770d 0a01f9d8 0000009e 7ffd6000 .wD..........`..
+0x0012ff50: 00000044 00153ed8 00153f38 00153f48 D....>..8?..H?..
+0x0012ff60: 00000000 00000000 00000000 00000000 ................
+0x0012ff70: 00000000 00000000 00000000 00000001 ................
+0x0012ff80: 00000005 00000000 ffffffff ffffffff ................
+0x0012ff90: ffffffff 00000408 00000000 00000001 ................
+0x0012ffa0: 0015237c 00000000 0012feb0 808ab4fd |#..............
+0x0012ffb0: 0012ffe0 004479c4 0046d040 00000000 .....yD.@.F.....
+0x0012ffc0: 0012fff0 7c816d4f 0a01f9d8 0000009e ....Om.|........
+0x0012ffd0: 7ffd6000 80873938 0012ffc8 83d2e1e0 .`..89..........
+0x0012ffe0: ffffffff 7c8399f3 7c816d58 00000000 .......|Xm.|....
+0x0012fff0: 00000000 00000000 004476f5 00000000 .........vD.....
+
+Module 1
+c:\Documents and Settings\Matthew\My Documents\Visual Studio Projects\FLInstaller\Release\FLModManager.exe
+Image Base: 0x00400000  Image Size: 0x0010b000
+Checksum:   0x00000000  Time Stamp: 0x43711eee
+File Size:  1069056     File Time:  11/8/2005 15:56:00
+Version Information:
+   Company:    by Matthew "IGx89" Lieder
+   Product:    Freelancer Mod Manager
+   FileDesc:   Freelancer Mod Manager main executeable
+   FileVer:    1.4.0.0
+   ProdVer:    1.4.0.0
+
+Module 2
+C:\Program Files\Messenger Plus! 3\MsgPlusLoader.dll
+Image Base: 0x10000000  Image Size: 0x0000e000
+Checksum:   0x00014d93  Time Stamp: 0x4336f60e
+File Size:  45640       File Time:  10/7/2005 11:25:28
+Version Information:
+   Company:    Patchou
+   Product:    Messenger Plus! 3. Note: this DLL does nothing but wait for a MSN Messenger or Windows Messenger window to be opened in the current process. It is loaded automatically by Windows in every process t
+   FileDesc:   Messenger Plus! Process Monitor
+   FileVer:    3.60.3.0
+   ProdVer:    3.60.3.0
+
+Module 3
+C:\Program Files\Xfire\xfire_toucan_15776.dll
+Image Base: 0x10000000  Image Size: 0x0005e000
+Checksum:   0x0004cff6  Time Stamp: 0x4356d0a3
+File Size:  296072      File Time:  10/19/2005 17:09:14
+Version Information:
+   Company:    Xfire Inc.
+   Product:    Xfire
+   FileDesc:   Xfire Toucan DLL
+   FileVer:    1.0.0.15776
+   ProdVer:    1.0.0.15776
+
+Module 4
+c:\Documents and Settings\Matthew\My Documents\Visual Studio Projects\FLInstaller\Release\dbghelp.dll
+Image Base: 0x02800000  Image Size: 0x000da000
+Checksum:   0x00000000  Time Stamp: 0x3f0f0c85
+File Size:  308224      File Time:  7/11/2003 12:14:28
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Debugging Tools for Windows(R)
+   FileDesc:   Windows Image Helper
+   FileVer:    6.2.13.1
+   ProdVer:    6.2.13.1
+
+Module 5
+C:\Program Files\Logitech\MouseWare\System\LgWndHk.dll
+Image Base: 0x10000000  Image Size: 0x00007000
+Checksum:   0x00007dca  Time Stamp: 0x3fe23726
+File Size:  6144        File Time:  12/18/2003 08:50:00
+Version Information:
+   Company:    Logitech Inc.
+   Product:    MouseWare
+   FileDesc:   Logitech Call Window Hook Library
+   FileVer:    9.80.19.0
+   ProdVer:    9.80.19.0
+
+Module 6
+C:\WINDOWS\system32\uxtheme.dll
+Image Base: 0x5ad70000  Image Size: 0x00038000
+Checksum:   0x0003e638  Time Stamp: 0x411096bb
+File Size:  218624      File Time:  8/7/2004 08:36:16
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Microsoft UxTheme Library
+   FileVer:    6.0.2900.2180
+   ProdVer:    6.0.2900.2180
+
+Module 7
+C:\WINDOWS\KATRACK.DLL
+Image Base: 0x637c0000  Image Size: 0x00007000
+Checksum:   0x00000000  Time Stamp: 0x42156676
+File Size:  28672       File Time:  3/1/2005 13:00:00
+Version Information:
+   Company:    Sassafras Software Inc.
+   Product:    Sassafras K2
+   FileDesc:   KeyAccess Tracking Library for Win32
+   FileVer:    6.0.2.8
+   ProdVer:    6.0.0.0
+
+Module 8
+C:\WINDOWS\system32\WS2HELP.dll
+Image Base: 0x71aa0000  Image Size: 0x00008000
+Checksum:   0x0000aff6  Time Stamp: 0x411096f3
+File Size:  19968       File Time:  8/3/2004 23:56:48
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows Socket 2.0 Helper for Windows NT
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 9
+C:\WINDOWS\system32\WS2_32.dll
+Image Base: 0x71ab0000  Image Size: 0x00017000
+Checksum:   0x0002030b  Time Stamp: 0x411096f2
+File Size:  82944       File Time:  8/3/2004 23:56:48
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows Socket 2.0 32-Bit DLL
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 10
+C:\WINDOWS\system32\WSOCK32.dll
+Image Base: 0x71ad0000  Image Size: 0x00009000
+Checksum:   0x00012c31  Time Stamp: 0x411096ff
+File Size:  22528       File Time:  8/3/2004 23:56:48
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows Socket 32-Bit DLL
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 11
+C:\WINDOWS\system32\WINSPOOL.DRV
+Image Base: 0x73000000  Image Size: 0x00026000
+Checksum:   0x0002a147  Time Stamp: 0x411096b6
+File Size:  146432      File Time:  8/3/2004 23:56:58
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows Spooler Driver
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 12
+C:\WINDOWS\system32\comdlg32.dll
+Image Base: 0x763b0000  Image Size: 0x00049000
+Checksum:   0x0004b1df  Time Stamp: 0x411096b0
+File Size:  276992      File Time:  8/3/2004 23:56:42
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Common Dialogs DLL
+   FileVer:    6.0.2900.2180
+   ProdVer:    6.0.2900.2180
+
+Module 13
+C:\WINDOWS\system32\OLEAUT32.dll
+Image Base: 0x77120000  Image Size: 0x0008c000
+Checksum:   0x00096957  Time Stamp: 0x411096f3
+File Size:  553472      File Time:  8/3/2004 23:56:46
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    
+   FileDesc:   
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 14
+C:\WINDOWS\WinSxS\X86_Microsoft.Windows.Common-Controls_6595b64144ccf1df_6.0.2600.2180_x-ww_a84f1ff9\COMCTL32.dll
+Image Base: 0x773d0000  Image Size: 0x00102000
+Checksum:   0x001043f0  Time Stamp: 0x4110968c
+File Size:  1050624     File Time:  8/3/2004 23:57:02
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   User Experience Controls Library
+   FileVer:    6.0.2900.2180
+   ProdVer:    6.0.2900.2180
+
+Module 15
+C:\WINDOWS\system32\ole32.dll
+Image Base: 0x774e0000  Image Size: 0x0013d000
+Checksum:   0x0013dc6b  Time Stamp: 0x42e5be93
+File Size:  1285120     File Time:  7/25/2005 22:39:48
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Microsoft OLE for Windows
+   FileVer:    5.1.2600.2726
+   ProdVer:    5.1.2600.2726
+
+Module 16
+C:\WINDOWS\system32\VERSION.dll
+Image Base: 0x77c00000  Image Size: 0x00008000
+Checksum:   0x00011d78  Time Stamp: 0x411096b7
+File Size:  18944       File Time:  8/3/2004 23:56:48
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Version Checking and File Installation Libraries
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 17
+C:\WINDOWS\system32\msvcrt.dll
+Image Base: 0x77c10000  Image Size: 0x00058000
+Checksum:   0x00057cd3  Time Stamp: 0x41109752
+File Size:  343040      File Time:  8/3/2004 23:56:44
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows NT CRT DLL
+   FileVer:    7.0.2600.2180
+   ProdVer:    6.1.8638.2180
+
+Module 18
+C:\WINDOWS\system32\USER32.dll
+Image Base: 0x77d40000  Image Size: 0x00090000
+Checksum:   0x0009505c  Time Stamp: 0x42260159
+File Size:  577024      File Time:  3/2/2005 12:09:30
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows XP USER API Client DLL
+   FileVer:    5.1.2600.2622
+   ProdVer:    5.1.2600.2622
+
+Module 19
+C:\WINDOWS\system32\ADVAPI32.dll
+Image Base: 0x77dd0000  Image Size: 0x0009b000
+Checksum:   0x000a0de4  Time Stamp: 0x411096a7
+File Size:  616960      File Time:  8/3/2004 23:56:42
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Advanced Windows 32 Base API
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 20
+C:\WINDOWS\system32\RPCRT4.dll
+Image Base: 0x77e70000  Image Size: 0x00091000
+Checksum:   0x0009c482  Time Stamp: 0x411096ae
+File Size:  581120      File Time:  8/3/2004 23:56:46
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Remote Procedure Call Runtime
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 21
+C:\WINDOWS\system32\GDI32.dll
+Image Base: 0x77f10000  Image Size: 0x00046000
+Checksum:   0x0004b007  Time Stamp: 0x41109697
+File Size:  278016      File Time:  8/3/2004 23:56:44
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   GDI Client DLL
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 22
+C:\WINDOWS\system32\SHLWAPI.dll
+Image Base: 0x77f60000  Image Size: 0x00076000
+Checksum:   0x000751ea  Time Stamp: 0x4318e5a5
+File Size:  473600      File Time:  9/2/2005 17:52:06
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Shell Light-weight Utility Library
+   FileVer:    6.0.2900.2753
+   ProdVer:    6.0.2900.2753
+
+Module 23
+C:\WINDOWS\system32\Secur32.dll
+Image Base: 0x77fe0000  Image Size: 0x00011000
+Checksum:   0x0001a281  Time Stamp: 0x411096c1
+File Size:  55808       File Time:  8/3/2004 23:56:46
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Security Support Provider Interface
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 24
+C:\WINDOWS\system32\MSVCR71.DLL
+Image Base: 0x7c340000  Image Size: 0x00056000
+Checksum:   0x0005f1e9  Time Stamp: 0x3e561eac
+File Size:  348160      File Time:  6/13/2005 15:29:08
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Visual Studio .NET
+   FileDesc:   Microsoft® C Runtime Library
+   FileVer:    7.10.3052.4
+   ProdVer:    7.10.3052.4
+
+Module 25
+C:\WINDOWS\system32\kernel32.dll
+Image Base: 0x7c800000  Image Size: 0x000f4000
+Checksum:   0x000ff848  Time Stamp: 0x411096b4
+File Size:  983552      File Time:  8/3/2004 23:56:44
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows NT BASE API Client DLL
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 26
+C:\WINDOWS\system32\ntdll.dll
+Image Base: 0x7c900000  Image Size: 0x000b0000
+Checksum:   0x000af2f7  Time Stamp: 0x411096b4
+File Size:  708096      File Time:  8/3/2004 23:56:38
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   NT Layer DLL
+   FileVer:    5.1.2600.2180
+   ProdVer:    5.1.2600.2180
+
+Module 27
+C:\WINDOWS\system32\SHELL32.dll
+Image Base: 0x7c9c0000  Image Size: 0x00815000
+Checksum:   0x0081cd3e  Time Stamp: 0x433370f6
+File Size:  8450560     File Time:  9/22/2005 21:05:30
+Version Information:
+   Company:    Microsoft Corporation
+   Product:    Microsoft® Windows® Operating System
+   FileDesc:   Windows Shell Common Dll
+   FileVer:    6.0.2900.2763
+   ProdVer:    6.0.2900.2763
+
+
+===== [end of ERRORLOG.TXT] =====

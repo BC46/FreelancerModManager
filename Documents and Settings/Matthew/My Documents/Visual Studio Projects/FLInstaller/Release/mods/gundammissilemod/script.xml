@@ -1,0 +1,71 @@
+<script>
+<header name="Gundam Missile mod" savesafe="true">
+<scriptversion>
+1.4
+</scriptversion>
+<author>
+bishop404 
+</author>
+<modurl>
+http://lancersreactor.com/t/forum/topic.asp?Topic_ID=14472&Forum_ID=18
+</modurl>
+<description>
+Converted and modified by IGx89
+
+Makes the stalker missile launcher into a Gundam-style missile launcher!
+
+(works with Trial version)
+</description>
+</header>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Motor]
+nickname = missile02_mark01_motor
+</section>
+<source>
+lifetime = 0.300000 
+accel = 3000 
+delay = 0.01 
+</source>
+</data>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Explosion]
+nickname = missile02_mark01_explosion
+</section>
+<source>
+effect = ku_torpedo01_impact
+radius = 160
+hull_damage = 300.00000000
+</source>
+</data>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Munition]
+nickname = missile02_mark01_ammo
+</section>
+<source>
+requires_ammo = false 
+seeker_range = 5000 
+seeker_fov_deg = 180 
+max_angular_velocity = 100.00000
+ids_name = 0 ;GENERATESTRRES("Gundam Missile ammo")
+</source>
+</data>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Gun]
+nickname = missile02_mark01
+</section>
+<source>
+ids_name = 0 ;GENERATESTRRES("Gundam Missile Launcher")
+refire_delay = 0.100000
+muzzle_velocity = 10.3300000
+</source>
+</data>
+
+</script>

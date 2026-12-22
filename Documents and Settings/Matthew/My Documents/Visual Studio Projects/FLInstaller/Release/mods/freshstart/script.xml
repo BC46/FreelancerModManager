@@ -1,0 +1,128 @@
+<script>
+
+<header name="Fresh Start (beta)" savesafe="true">
+
+<scriptversion>
+1.4
+</scriptversion>
+
+<author>
+IGx89
+</author>
+
+<description>
+Use this mod to try out other mods in single player, without having to start up a LAN server.
+
+For more options, check out the various OpenSP mods available at Lancer's Reactor
+
+(works with Trial version)
+</description>
+
+<options>
+<option name="Which system would you like to start in?" savesafe="true">
+<item name="Manhatten"/>
+<item name="New London"/>
+</option>
+
+<option name="How much money you want?" savesafe="true">
+<item name="$0"/>
+<item name="$2,000"/>
+<item name="$50,000"/>
+<item name="$1,000,000"/>
+<item name="$10,000,000"/>
+<item name="$100,000,000"/>
+</option>
+</options>
+
+</header>
+
+<data file="restart.fl" method="sectiondelete">
+<section>
+[StoryInfo]
+</section>
+</data>
+
+<data file="restart.fl" method="sectionmodify">
+<section>
+[Player]
+</section>
+<source>
+rank = 50
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="1:1">
+<section>
+[Player]
+</section>
+<source>
+system = Li01
+base = Li01_01_Base
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="1:2">
+<section>
+[Player]
+</section>
+<source>
+system = Br01
+base = Br01_01_Base
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:1">
+<section>
+[Player]
+</section>
+<source>
+money = 0
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:2">
+<section>
+[Player]
+</section>
+<source>
+money = 2000
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:3">
+<section>
+[Player]
+</section>
+<source>
+money = 50000
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:4">
+<section>
+[Player]
+</section>
+<source>
+money = 1000000
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:5">
+<section>
+[Player]
+</section>
+<source>
+money = 10000000
+</source>
+</data>
+
+<data file="restart.fl" method="sectionmodify" options="2:6">
+<section>
+[Player]
+</section>
+<source>
+money = 100000000
+</source>
+</data>
+
+</script>

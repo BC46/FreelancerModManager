@@ -1,0 +1,530 @@
+<script>
+<header name="Rheinland Gunship Mod">
+<scriptversion>
+1.21
+</scriptversion>
+<author>
+ChrisV
+</author>
+<description>
+Rheinland Gunship Mod
+Converted by Chaldan
+</description>
+</header>
+
+<data file="data\ships\shiparch.ini" method="append">
+<source>
+[Ship]
+ids_name = 237054 
+ids_info = 66607 
+nickname = rh_gun_ship_ship 
+LODranges = 0, 150, 300, 450, 4000 
+msg_id_prefix = gcs_refer_shiparch_Rheg 
+mission_property = can_use_berths 
+type = FREIGHTER
+DA_archetype = ships\rheinland\rh_gunship\rh_gunship.cmp 
+material_library = ships\rheinland\rh_capships.mat 
+material_library = fx\envmapbasic.mat 
+envmap_material = envmapbasic 
+strafe_force = 30000 
+nanobot_limit = 100 
+shield_limit = 100 
+mass = 1000.000000 
+hold_size = 100 
+hit_pts = 10500 
+fuse = rh_gunship_body_fuse, 0.000000, 1 
+fuse = rh_gunship_burning_fuse01, 0.000000, 2625 
+fuse = rh_gunship_burning_fuse02, 0.000000, 1313 
+cockpit = cockpits\liberty\rh_gun_ship.ini 
+camera_offset = 14, 100 
+camera_angular_acceleration = 0.050000 
+camera_horizontal_turn_angle = 23 
+camera_vertical_turn_up_angle = 5 
+camera_vertical_turn_down_angle = 30 
+camera_turn_look_ahead_slerp_amount = 1.000000 
+explosion_arch = explosion_instant 
+surface_hit_effects = 0, small_hull_hit_light01, small_hull_hit_light02, small_hull_hit_light03 
+surface_hit_effects = 150, small_hull_hit_medium01, small_hull_hit_medium02, small_hull_hit_medium03 
+surface_hit_effects = 300, small_hull_hit_heavy01, small_hull_hit_heavy02, small_hull_hit_heavy03 
+linear_drag = 1.000000 
+steering_torque = 60000000.000000, 60000000.000000, 60000000.000000 
+angular_drag = 120000000.000000, 120000000.000000, 120000000.000000 
+rotation_inertia = 16800000.000000, 16800000.000000, 16800000.000000 
+nudge_force = 60000.000000 
+HP_bay_surface = HpBayDoor01 
+HP_bay_external = HpBayDoor02 
+HP_tractor_source = HpTractor_Source 
+num_exhaust_nozzles = 1 
+hp_type = hp_gun_special_10, HpWeapon01 
+hp_type = hp_turret_special_7, HpTurret_R3_01 
+hp_type = hp_turret_special_8, HpTurret_R4_01 
+hp_type = hp_turret_special_8, HpTurret_R4_02 
+hp_type = hp_turret_special_8, HpTurret_R4_05 
+hp_type = hp_turret_special_9, HpTurret_R4_03 
+hp_type = hp_turret_special_9, HpTurret_R4_04 
+shield_link = l_freighter_shield01, HpMount, HpEngine01 
+hp_type = hp_freighter_shield_special_10, HpEngine01 
+hp_type = hp_freighter_shield_special_9, HpEngine01 
+hp_type = hp_freighter_shield_special_8, HpEngine01 
+hp_type = hp_freighter_shield_special_7, HpEngine01 
+hp_type = hp_freighter_shield_special_6, HpEngine01 
+hp_type = hp_freighter_shield_special_5, HpEngine01 
+hp_type = hp_freighter_shield_special_4, HpEngine01 
+hp_type = hp_freighter_shield_special_3, HpEngine01 
+hp_type = hp_freighter_shield_special_2, HpEngine01 
+hp_type = hp_freighter_shield_special_1, HpEngine01
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\goods.ini" method="append">
+<source>
+[Good]
+nickname = rh_gun_ship 
+category = shiphull 
+ship = rh_gun_ship_ship 
+price = 100 
+ids_name = 12138 
+item_icon = Equipment\models\commodities\nn_icons\bw_freighter.3dba 
+
+[Good]
+nickname = rh_gun_ship_package 
+category = ship 
+hull = rh_gun_ship 
+archetype = rh_gun_ship 
+addon = gunship_power 
+addon = ge_s_scanner_02 
+addon = ge_s_tractor_01 
+addon = sfx_rumble_gunvessel 
+addon = gunship_engine_01 
+addon = SlowMediumYellow, HpRunningLight01 
+addon = SlowMediumYellow, HpRunningLight02 
+addon = SlowMediumYellow, HpRunningLight03 
+addon = SlowMediumYellow, HpRunningLight06 
+addon = SlowMediumYellow, HpRunningLight09 
+addon = LargeWhiteSpecial, HpHeadLight01 
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\engine_equip.ini" method="append">
+<source>
+[Engine]
+nickname = gunship_engine_01 
+ids_name = 263887 
+ids_info = 266126 
+volume = 400.000000 
+mass = 10 
+max_force = 360000 
+linear_drag = 3000 
+reverse_fraction = 0.100000 
+flame_effect = gf_rh_largeengine01 
+cruise_charge_time = 8 
+cruise_power_usage = 20 
+rumble_atten_range = -5, 0 
+rumble_pitch_range = -25, 25 
+rumble_sound = rumble_gunboat 
+cruise_start_sound = engine_rh_cruise_start 
+cruise_loop_sound = engine_rh_cruise_loop 
+cruise_stop_sound = engine_rh_cruise_stop 
+cruise_disrupt_sound = cruise_disrupt 
+cruise_backfire_sound = cruise_backfire 
+indestructible = false 
+outside_cone_attenuation = -3 
+inside_sound_cone = 90 
+outside_sound_cone = 270 
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\misc_equip.ini" method="append">
+<source>
+[Power]
+nickname = gunship_power 
+ids_name = 233704 
+ids_info = 263154 
+volume = 0.000000 
+mass = 10 
+DA_archetype = equipment\models\hardware\li_fusion_reactor.3db 
+material_library = equipment\models\hardware.mat 
+capacity = 25000 
+charge_rate = 1000 
+thrust_capacity = 1000 
+thrust_charge_rate = 100 
+lootable = false 
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\weapon_good.ini" method="append">
+<source>
+[Good]
+nickname = my_gunboat_turret01 
+equipment = my_gunboat_turret01 
+category = equipment 
+price = 10000 
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db 
+combinable = false 
+ids_name = 263469 
+ids_info = 264469 
+shop_archetype = equipment\models\turret\rh_turret03.cmp 
+material_library = equipment\models\rh_turret.mat 
+
+[Good]
+nickname = my_gunboat_turret02 
+equipment = my_gunboat_turret02 
+category = equipment 
+price = 15000 
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db 
+combinable = false 
+ids_name = 263470 
+ids_info = 264470 
+shop_archetype = equipment\models\turret\rh_turret04.cmp 
+material_library = equipment\models\rh_turret.mat 
+
+[Good]
+nickname = my_gunboat_forward_gun01 
+equipment = my_gunboat_forward_gun01 
+category = equipment 
+price = 50000 
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db 
+combinable = false 
+ids_name = 263471 
+ids_info = 264471 
+shop_archetype = equipment\models\turret\rh_gunboat_gun01.cmp 
+material_library = equipment\models\rh_turret.mat 
+
+[Good]
+nickname = rh_gunboat_missile_turret01 
+equipment = rh_gunboat_missile_turret01 
+category = equipment 
+price = 25000 
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_capturret.3db 
+combinable = false 
+ids_name = 263472 
+ids_info = 264472 
+shop_archetype = equipment\models\turret\rh_turret04.cmp 
+material_library = equipment\models\rh_turret.mat
+</source>
+</data>
+
+<data file="DATA\EQUIPMENT\weapon_equip.ini" method="append">
+<source>
+[Munition]
+nickname = my_gunboat_turret01_ammo 
+hp_type = hp_gun 
+requires_ammo = false 
+hit_pts = 2 
+hull_damage = 79 
+energy_damage = 25 
+one_shot_sound = fire_capship 
+munition_hit_effect = rh_capgun_01_impact 
+const_effect = rh_capgun_01_proj 
+lifetime = 0.900000 
+force_gun_ori = false 
+mass = 1 
+volume = 0.000100 
+
+[Gun]
+nickname = my_gunboat_turret01 
+ids_name = 263469 
+ids_info = 264469 
+DA_archetype = equipment\models\turret\rh_turret03.cmp 
+material_library = equipment\models\rh_turret.mat 
+HP_child = HPConnect 
+hit_pts = 12312 
+explosion_resistance = 1.000000 
+debris_type = debris_turret_med 
+parent_impulse = 20 
+child_impulse = 80 
+volume = 50.000000 
+mass = 10 
+hp_gun_type = hp_turret_special_7 
+damage_per_fire = 0 
+power_usage = 25 
+refire_delay = 0.100000 
+muzzle_velocity = 1222.199951 
+toughness = 1.600000 
+flash_particle_name = rh_capgun_01_flash 
+flash_radius = 15 
+light_anim = l_gun01_flash 
+projectile_archetype = rh_gunboat_turret01_ammo 
+separation_explosion = sever_debris 
+auto_turret = true 
+turn_rate = 90 
+lootable = false 
+
+[LOD]
+obj = Root 
+LODranges = 0, 300 
+
+[LOD]
+obj = barrel 
+LODranges = 0, 500 
+
+[Munition]
+nickname = my_gunboat_turret02_ammo 
+hp_type = hp_gun 
+requires_ammo = false 
+hit_pts = 2 
+hull_damage = 158 
+energy_damage = 50 
+one_shot_sound = fire_capship 
+munition_hit_effect = rh_capgun_01_impact 
+const_effect = rh_capgun_01_proj 
+lifetime = 0.900000 
+force_gun_ori = false 
+mass = 1 
+volume = 0.000100 
+
+[Gun]
+nickname = my_gunboat_turret02 
+ids_name = 263470 
+ids_info = 264470 
+DA_archetype = equipment\models\turret\rh_turret04.cmp 
+material_library = equipment\models\rh_turret.mat 
+HP_child = HPConnect 
+hit_pts = 12312 
+explosion_resistance = 1.000000 
+debris_type = debris_turret_small 
+parent_impulse = 20 
+child_impulse = 80 
+volume = 50.000000 
+mass = 10 
+hp_gun_type = hp_turret_special_8 
+damage_per_fire = 0 
+power_usage = 50 
+refire_delay = 0.500000 
+muzzle_velocity = 1222.199951 
+toughness = 3.200000 
+flash_particle_name = hp_capgun_01_flash 
+flash_radius = 15 
+light_anim = l_gun01_flash 
+projectile_archetype = rh_gunboat_turret02_ammo 
+separation_explosion = sever_debris 
+auto_turret = true 
+turn_rate = 90 
+lootable = false 
+
+[LOD]
+obj = Root 
+LODranges = 0, 300 
+
+[LOD]
+obj = barrel 
+LODranges = 0, 400 
+
+[Munition]
+nickname = my_gunboat_forward_gun01_ammo 
+hp_type = hp_gun 
+requires_ammo = false 
+hit_pts = 2 
+hull_damage = 530 
+energy_damage = 0 
+one_shot_sound = fire_capship_forward_gun 
+munition_hit_effect = rh_capgun_01_impact 
+const_effect = rh_gunboat_maingun 
+lifetime = 2 
+force_gun_ori = true 
+mass = 1 
+volume = 0.000100 
+
+[Gun]
+nickname = my_gunboat_forward_gun01 
+ids_name = 263471 
+ids_info = 264471 
+DA_archetype = equipment\models\turret\rh_gunboat_gun01.cmp 
+material_library = equipment\models\rh_turret.mat 
+HP_child = HPConnect 
+hit_pts = 50580 
+explosion_resistance = 1.000000 
+debris_type = debris_turret_small 
+parent_impulse = 20 
+child_impulse = 80 
+volume = 50.000000 
+mass = 10 
+hp_gun_type = hp_gun_special_10 
+damage_per_fire = 0 
+power_usage = 150 
+refire_delay = 0.500000 
+muzzle_velocity = 500 
+toughness = 10.600000 
+flash_particle_name = rh_capgun_01_flash 
+flash_radius = 15 
+light_anim = l_gun01_flash 
+projectile_archetype = rh_gunboat_forward_gun01_ammo 
+separation_explosion = sever_debris 
+auto_turret = false 
+turn_rate = 90 
+lootable = false 
+LODranges = 0, 1200 
+
+[Motor]
+nickname = rh_gunboat_missile_turret01_motor 
+lifetime = 1.875000 
+accel = 150 
+delay = 0 
+
+[Explosion]
+nickname = rh_gunboat_missile_turret01_explosion 
+effect = rh_missile02_impact 
+lifetime = 0.000000, 0.000000 
+process = disappear 
+strength = 100 
+radius = 16 
+hull_damage = 250 
+energy_damage = 50 
+impulse = 0 
+
+[Munition]
+nickname = rh_gunboat_missile_turret01_ammo 
+explosion_arch = rh_gunboat_missile_turret01_explosion 
+hp_type = hp_gun 
+requires_ammo = false 
+hit_pts = 2 
+one_shot_sound = fire_missile_regular 
+detonation_dist = 4 
+lifetime = 15 
+Motor = rh_gunboat_missile_turret01_motor 
+force_gun_ori = false 
+const_effect = rh_missile02_drive 
+HP_trail_parent = HPExhaust 
+seeker = LOCK 
+time_to_lock = 0 
+seeker_range = 1500 
+seeker_fov_deg = 120 
+max_angular_velocity = 10 
+DA_archetype = equipment\models\weapons\li_rad_missile.3db 
+material_library = equipment\models\li_equip.mat 
+mass = 1 
+volume = 0.000100 
+
+[Gun]
+nickname = rh_gunboat_missile_turret01 
+ids_name = 263472 
+ids_info = 264472 
+DA_archetype = equipment\models\turret\rh_turret04.cmp 
+material_library = equipment\models\rh_turret.mat 
+HP_child = HPConnect 
+hit_pts = 16860 
+explosion_resistance = 1.000000 
+debris_type = debris_turret_small 
+parent_impulse = 20 
+child_impulse = 80 
+volume = 50.000000 
+mass = 10 
+hp_gun_type = hp_turret_special_9 
+damage_per_fire = 0 
+power_usage = 500 
+refire_delay = 2.500000 
+muzzle_velocity = 66.699997 
+toughness = 4.000000 
+light_anim = l_gun01_flash 
+projectile_archetype = rh_gunboat_missile_turret01_ammo 
+separation_explosion = sever_debris 
+auto_turret = true 
+turn_rate = 90 
+lootable = false 
+
+[LOD]
+obj = Root 
+LODranges = 0, 450 
+
+[LOD]
+obj = barrel 
+LODranges = 0, 500
+</source>
+</data>
+
+<data file="data\equipment\st_equip.ini" method="append">
+<source>
+[ShieldGenerator]
+nickname = shield01_mark10_gun 
+ids_name = 263818 
+ids_info = 264817 
+DA_archetype = equipment\models\st\li_refractor_shield.3db 
+material_library = equipment\models\li_equip.mat 
+HP_child = HpConnect 
+hit_pts = 6752 
+explosion_resistance = 0.500000 
+debris_type = debris_normal 
+parent_impulse = 20 
+child_impulse = 80 
+volume = 0.000000 
+mass = 10 
+regeneration_rate = 400 
+max_capacity = 15000 
+toughness = 240 
+hp_type = rh_freighter_shield_special_10 
+offline_rebuild_time = 12 
+offline_threshold = 0.150000 
+constant_power_draw = 0 
+rebuild_power_draw = 10 
+shield_type = S_Graviton01 
+shield_collapse_sound = shield_offline 
+shield_rebuilt_sound = shield_rebuilt 
+shield_hit_effects = 0, gf_pi_shield01 
+shield_hit_effects = 100, gf_pi_shield02 
+shield_hit_effects = 500, gf_pi_shield03 
+separation_explosion = sever_debris 
+LODranges = 0, 20 
+lootable = true
+</source>
+</data>
+
+<data file="data\equipment\st_good.ini" method="append">
+<source>
+[Good]
+nickname = shield01_mark10_gun 
+equipment = shield01_mark10_gun 
+category = equipment 
+price = 40000 
+item_icon = equipment\models\commodities\nn_icons\EQUIPICON_shieldgen.3db 
+combinable = false 
+ids_name = 263817 
+ids_info = 264817 
+shop_archetype = equipment\models\st\li_refractor_shield.3db 
+material_library = equipment\models\li_equip.mat
+</source>
+</data>
+
+<data file="data\equipment\market_misc.ini" method="sectionappend">
+<section>
+[BaseGood]
+base = Li01_01_base
+</section>
+<source>
+MarketGood = shield01_mark10_gun, 0, -1, 10, 10, 0, 1 
+MarketGood = my_gunboat_turret01, 0, -1, 10, 10, 0, 1 
+MarketGood = my_gunboat_turret02, 0, -1, 10, 10, 0, 1 
+MarketGood = my_gunboat_forward_gun01, 0, -1, 10, 10, 0, 1 
+MarketGood = rh_gunboat_missile_turret01, 0, -1, 10, 10, 0, 1
+</source>
+</data>
+
+<data file="data\cockpits\liberty\rh_gun_ship.ini" method="append" newfile="true">
+<source>
+[Cockpit]
+mesh = cockpits\liberty\models\li_freighter_cockpit.cmp 
+int_brightness = 0.500000 
+head_turn = 30, 10 
+
+[CockpitCamera]
+
+[TurretCamera]
+tether = 0.000000, 20, 150 
+yaw_rotate_speed = 2.000000 
+pitch_rotate_speed = 1.500000 
+accel_speed = 5
+</source>
+</data>
+
+<data file="data\equipment\market_ships.ini" method="sectionreplace">
+<section>
+[BaseGood]
+base = Li01_01_base
+</section>
+<dest>
+marketgood = lf_package, 1, -1, 1, 1, 0, 1, 1
+</dest>
+<source>
+marketgood = rh_gun_ship_package, 0, -1, 1, 1, 0, 1, 1 
+</source>
+</data>
+</script>

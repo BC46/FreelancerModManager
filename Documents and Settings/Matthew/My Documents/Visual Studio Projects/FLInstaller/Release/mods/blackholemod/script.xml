@@ -1,0 +1,66 @@
+<script>
+<header name="Black Hole Mod" savesafe="true">
+<scriptversion>
+1.2
+</scriptversion>
+<author>
+Dracon, Nephilim, IGx89
+</author>
+<modurl>
+http://lancersreactor.com/t/forum/topic.asp?Topic_ID=13729&Forum_ID=18
+</modurl>
+<description>
+Puts a black hole into the New York system!
+</description>
+</header>
+
+<data file="data\solar\solararch.ini" method="append">
+<source>
+[Solar]
+nickname = Blackhole_Sphere 
+type = PLANET 
+DA_archetype = solar\blackhole\blackhole_core.3db 
+material_library = solar\blackhole\blackhole.txm 
+solar_radius = 3000 
+mass = 1000000000000 
+
+[Solar]
+nickname = Blackhole_Well 
+type = PLANET 
+DA_archetype = solar\misc\blackhole.3db 
+solar_radius = 100000 
+mass = 1000000000000
+</source>
+</data>
+
+<data file="data\universe\systems\Li01\Li01.ini" method="append">
+<source>
+[Object]
+nickname = BlackHole1
+ids_name = 0 ;GENERATESTRRES("Black Hole")
+pos = -59320, 0, 18638
+rotate = 0, 0, 0
+ambient_color = 0, 0, 0
+archetype = Blackhole_Sphere
+ring = Zone_BH, solar\blackhole\bh.ini
+spin = 0, -1, 0
+
+[Object]
+nickname = BlackHole2
+pos = -59320, 0, 18638
+rotate = -45, 135, 0
+ambient_color = 0, 0, 0
+archetype = Blackhole_Well
+spin = 0, -1, 0
+
+[zone]
+nickname = Zone_BH
+pos = -59320, 0, 18638
+rotate = 0, 0, 0
+shape = ring
+size = 3000, 700, 200
+sort = 99.500000
+</source>
+</data>
+
+</script>

@@ -1,0 +1,120 @@
+<script>
+<header name="Advanced Beam Weapon Mod" savesafe="true">
+<scriptversion>
+1.4
+</scriptversion>
+<author>
+Reynen, IGx89
+</author>
+<modurl>
+http://lancersreactor.com/t/forum/topic.asp?Topic_ID=8818&Forum_ID=18
+</modurl>
+<description>
+Makes the Justice Mk1 gun into a lethal beam weapon!
+
+(works with Trial version)
+</description>
+</header>
+
+<xmldata name="advbeaminfo">
+<![CDATA[
+<?xml version="1.0" encoding="UTF-16"?>
+<RDL>
+	<PUSH/>
+		<TRA data="1" mask="1" def="-2"/>
+			<JUST loc="center"/>
+				<TEXT>
+				Kuati Advanced Beam Weapon
+				</TEXT>
+			<PARA/>
+			<TEXT> </TEXT>
+		<PARA/>
+		<TRA data="0" mask="1" def="-1"/>
+			<JUST loc="left"/>
+				<TEXT>
+				This is a top-secret beam weapon that was "leaked" from the Kuat Drive Yards research division. It is a mystery how it works so well, but there's no disputing its power: it can take down a battleship in seconds!
+				</TEXT>
+			<PARA/>
+			<TEXT> </TEXT>
+		<PARA/>
+	<POP/>
+</RDL>
+]]>
+</xmldata>
+<stringdata name="advbeamname" data="Advanced Beam">
+</stringdata>
+
+<data file="data\fx\beam_effects.ini" method="sectionmodify">
+<section>
+[BeamSpear]
+nickname = Li_laser_01_beam
+</section>
+<source>
+tip_length = 2500
+tail_length = 2500
+head_width = 4
+core_width = 4
+tip_color = 255, 255, 255
+core_color = 234, 234, 149
+outter_color = 245, 245, 165
+tail_color = 15, 80, 210
+head_texture = star
+trail_texture = wide
+flash_size = 4
+</source>
+</data>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Munition]
+nickname = li_gun01_mark01_ammo
+</section>
+<source>
+hull_damage = 200
+one_shot_sound = fire_laser2
+munition_hit_effect = ci_laser_03_impact
+const_effect = ci_laser_03_proj
+lifetime = 1
+volume = .001
+</source>
+</data>
+
+<data file="data\equipment\weapon_equip.ini" method="sectionmodify">
+<section>
+[Gun]
+nickname = li_gun01_mark01
+</section>
+<source>
+ids_name = 0 ;GENERATESTRRES(advbeamname)
+ids_info = 0 ;GENERATEXMLRES(advbeaminfo)
+DA_archetype = equipment\models\weapons\li_laser_beam.cmp
+hit_pts = 750
+hp_gun_type = hp_gun_special_10
+power_usage = 1
+refire_delay = 0.01
+muzzle_velocity = 1000
+toughness = 1.800000
+flash_particle_name = ci_laser_03_flash
+auto_turret = true
+LODranges = 0, 20, 60, 100
+</source>
+</data>
+
+<!--
+Note: the following GENERATExxxRES macros produce the same result as the above macros.
+I only did the following macros this way for illustrational purposes, normally they
+would be the same as the above macros.
+-->
+
+<data file="data\equipment\weapon_good.ini" method="sectionmodify">
+<section>
+[Good]
+nickname = li_gun01_mark01
+</section>
+<source>
+ids_name = 0 ;GENERATESTRRES("Advanced Beam")
+ids_info = 0 ;GENERATEXMLRES("<?xml version="1.0" encoding="UTF-16"?><RDL><PUSH/><TRA data="1" mask="1" def="-2"/><JUST loc="center"/><TEXT>Kuati Advanced Beam Weapon</TEXT><PARA/><TEXT> </TEXT><PARA/><TRA data="0" mask="1" def="-1"/><JUST loc="left"/><TEXT>This is a top-secret beam weapon that was "leaked" from the Kuat Drive Yards research division. It is a mystery how it works so well, but there's no disputing its power: it can take down a battleship in seconds!</TEXT><PARA/><TEXT> </TEXT><PARA/><POP/></RDL>")
+</source>
+</data>
+
+</script>
