@@ -1,0 +1,11 @@
+Use HKCU, not HKLM (but should still read existing settings from HKLM first).
+
+On first run, suggest turning on hard links? Turn on by default?
+
+FRC-style resources.
+
+Helloween:
+  If "Unable to find section" then make alert instead and just skip this section
+  silently or by answering Yes/No (ex - do you still want to activate this
+  incompatible mod?)
+  http://the-starport.net/freelancer/forum/viewtopic.php?post_id=57675#forumpost57675

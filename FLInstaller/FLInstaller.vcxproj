@@ -1,0 +1,443 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Template|Win32">
+      <Configuration>Template</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{D4F57027-B5A2-4274-8139-F51DE1C3706C}</ProjectGuid>
+    <Keyword>MFCProj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseOfMfc>Static</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseOfMfc>Static</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Template|Win32'">
+    <UseOfMfc>Static</UseOfMfc>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="$(VCTargetsPath)Microsoft.CPP.UpgradeFromVC71.props" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="$(VCTargetsPath)Microsoft.CPP.UpgradeFromVC71.props" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Debug\</IntDir>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</LinkIncremental>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Release\</IntDir>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Midl>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MkTypLibCompatible>false</MkTypLibCompatible>
+    </Midl>
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\libcurl\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;CURL_STATICLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>true</MinimalRebuild>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <DisableSpecificWarnings>4521;4522;4482;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>0x0409</Culture>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <AdditionalOptions>/fixed:no %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalDependencies>UnicoWS.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <MapExports>false</MapExports>
+      <SubSystem>Windows</SubSystem>
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+      <DataExecutionPrevention>
+      </DataExecutionPrevention>
+      <TargetMachine>MachineX86</TargetMachine>
+      <Profile>false</Profile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Midl>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MkTypLibCompatible>false</MkTypLibCompatible>
+    </Midl>
+    <ClCompile>
+      <Optimization>Full</Optimization>
+      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <OmitFramePointers>true</OmitFramePointers>
+      <AdditionalIncludeDirectories>..\libcurl\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;CURL_STATICLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <MinimalRebuild>false</MinimalRebuild>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4521;4522;4482;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>0x0409</Culture>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <AdditionalDependencies>dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+      <DataExecutionPrevention>
+      </DataExecutionPrevention>
+      <TargetMachine>MachineX86</TargetMachine>
+      <Profile>false</Profile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="afxctrlcontainer.cpp" />
+    <ClCompile Include="afxglobals.cpp" />
+    <ClCompile Include="Bini.cpp" />
+    <ClCompile Include="BtnST.cpp" />
+    <ClCompile Include="Crc32Dynamic.cpp" />
+    <ClCompile Include="ExtractWrapper.cpp" />
+    <ClCompile Include="FLModManager.cpp" />
+    <ClCompile Include="FLModManagerDlg.cpp" />
+    <ClCompile Include="FLS1.cpp" />
+    <ClCompile Include="FolderDialog.cpp" />
+    <ClCompile Include="HyperLink.cpp" />
+    <ClCompile Include="IGRegistry.cpp" />
+    <ClCompile Include="ModInformationDlg.cpp" />
+    <ClCompile Include="ModListCtrl.cpp" />
+    <ClCompile Include="ModOptionsDlg.cpp" />
+    <ClCompile Include="ModScript.cpp" />
+    <ClCompile Include="ModUpdater.cpp" />
+    <ClCompile Include="ProgressDlg.cpp" />
+    <ClCompile Include="ResDll.cpp" />
+    <ClCompile Include="singleinstance.cpp" />
+    <ClCompile Include="Splasher.cpp" />
+    <ClCompile Include="stdafx.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="StringSet.cpp" />
+    <ClCompile Include="winmdi.cpp" />
+    <ClCompile Include="XMLParser.cpp" />
+    <ClCompile Include="ResizableDialog.cpp" />
+    <ClCompile Include="ResizableGrip.cpp" />
+    <ClCompile Include="ResizableLayout.cpp" />
+    <ClCompile Include="ResizableMinMax.cpp" />
+    <ClCompile Include="ResizableState.cpp" />
+    <ClCompile Include="ExceptionAttacher.cpp" />
+    <ClCompile Include="ExceptionHandler.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="GetWinVer.cpp" />
+    <ClCompile Include="MiniVersion.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTree.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeCheckButton.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeColorPopUp.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFileDlg.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFontSel.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelColorButton.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelFontCombo.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelGlobals.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelSizeCombo.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeImagePopUp.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeInfo.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeIPAddressEdit.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItem.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemCheckBox.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemColor.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemComboBox.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemDate.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemEdit.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemFile.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemFont.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemHyperLink.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemImage.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemIPAddress.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemRadio.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemSpinner.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeItemStatic.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeList.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeRadioButton.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeSpinnerButton.cpp" />
+    <ClCompile Include="..\COptionTree\OptionTreeSpinnerEdit.cpp" />
+    <ClCompile Include="7z_C\7zAlloc.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zBuf.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zBuf2.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zCrc.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zCrcOpt.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zDec.c">
+      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">_7ZIP_PPMD_SUPPPORT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">_7ZIP_PPMD_SUPPPORT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zFile.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zIn.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zStream.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Bcj2.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Bra.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Bra86.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\CpuArch.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Lzma2Dec.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\LzmaDec.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7Dec.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7Enc.c">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+      </PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+      </PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Bini.h" />
+    <ClInclude Include="BtnST.h" />
+    <ClInclude Include="Crc32Dynamic.h" />
+    <ClInclude Include="ExtractWrapper.h" />
+    <ClInclude Include="FLModManager.h" />
+    <ClInclude Include="FLModManagerDlg.h" />
+    <ClInclude Include="FLS1.h" />
+    <ClInclude Include="FolderDialog.h" />
+    <ClInclude Include="HyperLink.h" />
+    <ClInclude Include="IGRegistry.h" />
+    <ClInclude Include="ModInformationDlg.h" />
+    <ClInclude Include="ModListCtrl.h" />
+    <ClInclude Include="ModOptionsDlg.h" />
+    <ClInclude Include="ModScript.h" />
+    <ClInclude Include="ModUpdater.h" />
+    <ClInclude Include="MultiTimer.h" />
+    <ClInclude Include="ProgressDlg.h" />
+    <ClInclude Include="resdll.h" />
+    <ClInclude Include="Resource.h" />
+    <ClInclude Include="singleinstance.h" />
+    <ClInclude Include="Splasher.h" />
+    <ClInclude Include="stdafx.h" />
+    <ClInclude Include="StringSet.h" />
+    <ClInclude Include="XMLParser.h" />
+    <ClInclude Include="ResizableDialog.h" />
+    <ClInclude Include="ResizableGrip.h" />
+    <ClInclude Include="ResizableLayout.h" />
+    <ClInclude Include="ResizableMinMax.h" />
+    <ClInclude Include="ResizableState.h" />
+    <ClInclude Include="CrashFileNames.h" />
+    <ClInclude Include="ExceptionHandler.h" />
+    <ClInclude Include="GetWinVer.h" />
+    <ClInclude Include="MiniVersion.h" />
+    <ClInclude Include="..\COptionTree\CommonRes.h" />
+    <ClInclude Include="..\COptionTree\DLL.h" />
+    <ClInclude Include="..\COptionTree\OptionTree.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeCheckButton.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeColorPopUp.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeDef.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFileDlg.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFontSel.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelColorButton.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelFontCombo.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelGlobals.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelSizeCombo.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeImagePopUp.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeInfo.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeIPAddressEdit.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItem.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemCheckBox.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemColor.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemComboBox.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemDate.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemEdit.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemFile.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemFont.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemHyperLink.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemImage.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemIPAddress.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemRadio.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemSpinner.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeItemStatic.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeList.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeRadioButton.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeSpinnerButton.h" />
+    <ClInclude Include="..\COptionTree\OptionTreeSpinnerEdit.h" />
+    <ClInclude Include="7z_C\7z.h" />
+    <ClInclude Include="7z_C\7zAlloc.h" />
+    <ClInclude Include="7z_C\7zBuf.h" />
+    <ClInclude Include="7z_C\7zCrc.h" />
+    <ClInclude Include="7z_C\7zFile.h" />
+    <ClInclude Include="7z_C\Bcj2.h" />
+    <ClInclude Include="7z_C\Bra.h" />
+    <ClInclude Include="7z_C\CpuArch.h" />
+    <ClInclude Include="7z_C\Lzma2Dec.h" />
+    <ClInclude Include="7z_C\LzmaDec.h" />
+    <ClInclude Include="7z_C\Ppmd.h" />
+    <ClInclude Include="7z_C\Ppmd7.h" />
+    <ClInclude Include="7z_C\Types.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="res\cancel.ico" />
+    <None Include="res\dlgbackground.bmp" />
+    <None Include="res\FLModManager.ico" />
+    <None Include="res\FLModManager.rc2" />
+    <None Include="res\mod_status_disabled.ico" />
+    <None Include="res\mod_status_enabled.ico" />
+    <None Include="res\no.ico" />
+    <None Include="res\ok.ico" />
+    <None Include="res\splash.bmp" />
+    <None Include="res\text.ico" />
+    <None Include="res\trash.ico" />
+    <None Include="..\COptionTree\res\Splitter.cur" />
+  </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="res\FLModManager.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="FLModManager.rc" />
+    <ResourceCompile Include="..\COptionTree\CommonRes.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\libcurl\lib\libcurl.vcxproj">
+      <Project>{87ee9da4-de1e-4448-8324-183c98dca588}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\unrar\UnRARDll.vcxproj">
+      <Project>{e815c46c-36c4-499f-bbc2-e772c6b17971}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\ZipArchive\ZipArchive.vcxproj">
+      <Project>{a51cf340-b0ea-4c9b-a2fa-4d7487692ef5}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+  <ProjectExtensions>
+    <VisualStudio>
+      <UserProperties RESOURCE_FILE="FLModManager.rc" />
+    </VisualStudio>
+  </ProjectExtensions>
+</Project>
