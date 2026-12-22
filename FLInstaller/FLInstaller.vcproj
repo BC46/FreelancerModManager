@@ -4,6 +4,7 @@
 	Version="7.10"
 	Name="FLModManager"
 	ProjectGUID="{D4F57027-B5A2-4274-8139-F51DE1C3706C}"
+	RootNamespace="FLModManager"
 	Keyword="MFCProj">
 	<Platforms>
 		<Platform
@@ -20,6 +21,7 @@
 			<Tool
 				Name="VCCLCompilerTool"
 				Optimization="0"
+				AdditionalIncludeDirectories="&quot;$(ProjectDir)\..\ZipArchive&quot;"
 				PreprocessorDefinitions="WIN32;_WINDOWS;_DEBUG"
 				MinimalRebuild="TRUE"
 				BasicRuntimeChecks="3"
@@ -81,6 +83,7 @@
 				InlineFunctionExpansion="1"
 				OmitFramePointers="TRUE"
 				OptimizeForWindowsApplication="TRUE"
+				AdditionalIncludeDirectories="&quot;$(ProjectDir)\..\ZipArchive&quot;"
 				PreprocessorDefinitions="WIN32;_WINDOWS;NDEBUG"
 				StringPooling="TRUE"
 				MinimalRebuild="FALSE"
@@ -394,199 +397,199 @@
 			Name="COptionTree"
 			Filter="">
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\CommonRes.h">
+				RelativePath="..\COptionTree\CommonRes.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\CommonRes.rc">
+				RelativePath="..\COptionTree\CommonRes.rc">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\DLL.h">
+				RelativePath="..\COptionTree\DLL.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTree.cpp">
+				RelativePath="..\COptionTree\OptionTree.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTree.h">
+				RelativePath="..\COptionTree\OptionTree.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeCheckButton.cpp">
+				RelativePath="..\COptionTree\OptionTreeCheckButton.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeCheckButton.h">
+				RelativePath="..\COptionTree\OptionTreeCheckButton.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeColorPopUp.cpp">
+				RelativePath="..\COptionTree\OptionTreeColorPopUp.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeColorPopUp.h">
+				RelativePath="..\COptionTree\OptionTreeColorPopUp.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeDef.h">
+				RelativePath="..\COptionTree\OptionTreeDef.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFileDlg.cpp">
+				RelativePath="..\COptionTree\OptionTreeFileDlg.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFileDlg.h">
+				RelativePath="..\COptionTree\OptionTreeFileDlg.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSel.cpp">
+				RelativePath="..\COptionTree\OptionTreeFontSel.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSel.h">
+				RelativePath="..\COptionTree\OptionTreeFontSel.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelColorButton.cpp">
+				RelativePath="..\COptionTree\OptionTreeFontSelColorButton.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelColorButton.h">
+				RelativePath="..\COptionTree\OptionTreeFontSelColorButton.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelFontCombo.cpp">
+				RelativePath="..\COptionTree\OptionTreeFontSelFontCombo.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelFontCombo.h">
+				RelativePath="..\COptionTree\OptionTreeFontSelFontCombo.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelGlobals.cpp">
+				RelativePath="..\COptionTree\OptionTreeFontSelGlobals.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelGlobals.h">
+				RelativePath="..\COptionTree\OptionTreeFontSelGlobals.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelSizeCombo.cpp">
+				RelativePath="..\COptionTree\OptionTreeFontSelSizeCombo.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeFontSelSizeCombo.h">
+				RelativePath="..\COptionTree\OptionTreeFontSelSizeCombo.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeImagePopUp.cpp">
+				RelativePath="..\COptionTree\OptionTreeImagePopUp.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeImagePopUp.h">
+				RelativePath="..\COptionTree\OptionTreeImagePopUp.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeInfo.cpp">
+				RelativePath="..\COptionTree\OptionTreeInfo.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeInfo.h">
+				RelativePath="..\COptionTree\OptionTreeInfo.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeIPAddressEdit.cpp">
+				RelativePath="..\COptionTree\OptionTreeIPAddressEdit.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeIPAddressEdit.h">
+				RelativePath="..\COptionTree\OptionTreeIPAddressEdit.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItem.cpp">
+				RelativePath="..\COptionTree\OptionTreeItem.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItem.h">
+				RelativePath="..\COptionTree\OptionTreeItem.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemCheckBox.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemCheckBox.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemCheckBox.h">
+				RelativePath="..\COptionTree\OptionTreeItemCheckBox.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemColor.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemColor.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemColor.h">
+				RelativePath="..\COptionTree\OptionTreeItemColor.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemComboBox.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemComboBox.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemComboBox.h">
+				RelativePath="..\COptionTree\OptionTreeItemComboBox.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemDate.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemDate.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemDate.h">
+				RelativePath="..\COptionTree\OptionTreeItemDate.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemEdit.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemEdit.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemEdit.h">
+				RelativePath="..\COptionTree\OptionTreeItemEdit.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemFile.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemFile.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemFile.h">
+				RelativePath="..\COptionTree\OptionTreeItemFile.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemFont.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemFont.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemFont.h">
+				RelativePath="..\COptionTree\OptionTreeItemFont.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemHyperLink.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemHyperLink.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemHyperLink.h">
+				RelativePath="..\COptionTree\OptionTreeItemHyperLink.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemImage.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemImage.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemImage.h">
+				RelativePath="..\COptionTree\OptionTreeItemImage.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemIPAddress.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemIPAddress.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemIPAddress.h">
+				RelativePath="..\COptionTree\OptionTreeItemIPAddress.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemRadio.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemRadio.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemRadio.h">
+				RelativePath="..\COptionTree\OptionTreeItemRadio.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemSpinner.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemSpinner.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemSpinner.h">
+				RelativePath="..\COptionTree\OptionTreeItemSpinner.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemStatic.cpp">
+				RelativePath="..\COptionTree\OptionTreeItemStatic.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeItemStatic.h">
+				RelativePath="..\COptionTree\OptionTreeItemStatic.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeList.cpp">
+				RelativePath="..\COptionTree\OptionTreeList.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeList.h">
+				RelativePath="..\COptionTree\OptionTreeList.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeRadioButton.cpp">
+				RelativePath="..\COptionTree\OptionTreeRadioButton.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeRadioButton.h">
+				RelativePath="..\COptionTree\OptionTreeRadioButton.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeSpinnerButton.cpp">
+				RelativePath="..\COptionTree\OptionTreeSpinnerButton.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeSpinnerButton.h">
+				RelativePath="..\COptionTree\OptionTreeSpinnerButton.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeSpinnerEdit.cpp">
+				RelativePath="..\COptionTree\OptionTreeSpinnerEdit.cpp">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\OptionTreeSpinnerEdit.h">
+				RelativePath="..\COptionTree\OptionTreeSpinnerEdit.h">
 			</File>
 			<File
-				RelativePath="..\..\..\..\..\Programming\COptionTree\res\Splitter.cur">
+				RelativePath="..\COptionTree\res\Splitter.cur">
 			</File>
 		</Filter>
 		<Filter

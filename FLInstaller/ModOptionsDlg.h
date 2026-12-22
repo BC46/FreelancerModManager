@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "..\..\..\..\..\Programming\COptionTree\OptionTree.h"
+#include "..\COptionTree\OptionTree.h"
 #include "afxcmn.h"
 
 // CModOptionsDlg dialog
