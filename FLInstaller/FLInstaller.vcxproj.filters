@@ -1,0 +1,534 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{b8251e21-d26c-4659-90f9-fe23f819b255}</UniqueIdentifier>
+      <Extensions>cpp;c;cxx;def;odl;idl;hpj;bat;asm</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{45f05bed-3bd7-44c1-a988-380ebd5c4bb4}</UniqueIdentifier>
+      <Extensions>h;hpp;hxx;hm;inl;inc</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{6e510fb7-b33b-4a93-9496-1bcef792b07a}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;jpg;jpeg;jpe;manifest</Extensions>
+    </Filter>
+    <Filter Include="ResizableLib">
+      <UniqueIdentifier>{97008f4e-2c27-46a2-9c4b-1c72e7bf0c5c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="XCrashReport">
+      <UniqueIdentifier>{191ca1f3-f0e4-4f64-9d4b-d5ed57e0a896}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="COptionTree">
+      <UniqueIdentifier>{e18254af-272f-4cf6-a902-c990bb34ea51}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="7z_C">
+      <UniqueIdentifier>{e832cbcf-7d04-4781-92d8-3a8f9544a2fa}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Bini.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="BtnST.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Crc32Dynamic.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ExtractWrapper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FLModManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FLModManagerDlg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FLS1.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="FolderDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="HyperLink.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="IGRegistry.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ModInformationDlg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ModListCtrl.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ModOptionsDlg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ModScript.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ModUpdater.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ProgressDlg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="readahead.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ResDll.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="singleinstance.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Splasher.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="stdafx.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="XMLParser.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ResizableDialog.cpp">
+      <Filter>ResizableLib</Filter>
+    </ClCompile>
+    <ClCompile Include="ResizableGrip.cpp">
+      <Filter>ResizableLib</Filter>
+    </ClCompile>
+    <ClCompile Include="ResizableLayout.cpp">
+      <Filter>ResizableLib</Filter>
+    </ClCompile>
+    <ClCompile Include="ResizableMinMax.cpp">
+      <Filter>ResizableLib</Filter>
+    </ClCompile>
+    <ClCompile Include="ResizableState.cpp">
+      <Filter>ResizableLib</Filter>
+    </ClCompile>
+    <ClCompile Include="ExceptionAttacher.cpp">
+      <Filter>XCrashReport</Filter>
+    </ClCompile>
+    <ClCompile Include="ExceptionHandler.cpp">
+      <Filter>XCrashReport</Filter>
+    </ClCompile>
+    <ClCompile Include="GetWinVer.cpp">
+      <Filter>XCrashReport</Filter>
+    </ClCompile>
+    <ClCompile Include="MiniVersion.cpp">
+      <Filter>XCrashReport</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTree.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeCheckButton.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeColorPopUp.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFileDlg.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFontSel.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelColorButton.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelFontCombo.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelGlobals.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeFontSelSizeCombo.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeImagePopUp.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeInfo.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeIPAddressEdit.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItem.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemCheckBox.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemColor.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemComboBox.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemDate.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemEdit.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemFile.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemFont.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemHyperLink.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemImage.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemIPAddress.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemRadio.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemSpinner.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeItemStatic.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeList.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeRadioButton.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeSpinnerButton.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="..\COptionTree\OptionTreeSpinnerEdit.cpp">
+      <Filter>COptionTree</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zAlloc.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zBuffer.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zCrc.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zDecode.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zExtract.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zHeader.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zIn.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zItem.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zMethodID.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Branch\BranchX86.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Lzma_c\LzmaDecode.c">
+      <Filter>7z_C</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Bini.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="BtnST.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Crc32Dynamic.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ExtractWrapper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="FLModManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="FLModManagerDlg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="FLS1.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="FolderDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="HyperLink.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IGRegistry.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ModInformationDlg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ModListCtrl.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ModOptionsDlg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ModScript.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ModUpdater.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MultiTimer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ProgressDlg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="readahead.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="resdll.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Resource.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="singleinstance.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Splasher.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="stdafx.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="XMLParser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ResizableDialog.h">
+      <Filter>ResizableLib</Filter>
+    </ClInclude>
+    <ClInclude Include="ResizableGrip.h">
+      <Filter>ResizableLib</Filter>
+    </ClInclude>
+    <ClInclude Include="ResizableLayout.h">
+      <Filter>ResizableLib</Filter>
+    </ClInclude>
+    <ClInclude Include="ResizableMinMax.h">
+      <Filter>ResizableLib</Filter>
+    </ClInclude>
+    <ClInclude Include="ResizableState.h">
+      <Filter>ResizableLib</Filter>
+    </ClInclude>
+    <ClInclude Include="CrashFileNames.h">
+      <Filter>XCrashReport</Filter>
+    </ClInclude>
+    <ClInclude Include="ExceptionHandler.h">
+      <Filter>XCrashReport</Filter>
+    </ClInclude>
+    <ClInclude Include="GetWinVer.h">
+      <Filter>XCrashReport</Filter>
+    </ClInclude>
+    <ClInclude Include="MiniVersion.h">
+      <Filter>XCrashReport</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\CommonRes.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\DLL.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTree.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeCheckButton.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeColorPopUp.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeDef.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFileDlg.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFontSel.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelColorButton.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelFontCombo.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelGlobals.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeFontSelSizeCombo.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeImagePopUp.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeInfo.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeIPAddressEdit.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItem.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemCheckBox.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemColor.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemComboBox.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemDate.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemEdit.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemFile.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemFont.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemHyperLink.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemImage.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemIPAddress.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemRadio.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemSpinner.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeItemStatic.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeList.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeRadioButton.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeSpinnerButton.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="..\COptionTree\OptionTreeSpinnerEdit.h">
+      <Filter>COptionTree</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zAlloc.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zBuffer.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zCrc.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zDecode.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zExtract.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zHeader.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zIn.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zItem.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zMethodID.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zTypes.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\Branch\BranchX86.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\Lzma_c\LzmaDecode.h">
+      <Filter>7z_C</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="res\cancel.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\dlgbackground.bmp">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\FLModManager.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\FLModManager.rc2">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\mod_status_disabled.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\mod_status_enabled.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\no.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\ok.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\splash.bmp">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\text.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="res\trash.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\COptionTree\res\Splitter.cur">
+      <Filter>COptionTree</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="res\FLModManager.manifest">
+      <Filter>Resource Files</Filter>
+    </Manifest>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="FLModManager.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="..\COptionTree\CommonRes.rc">
+      <Filter>COptionTree</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+</Project>

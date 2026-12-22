@@ -1,0 +1,426 @@
+// Microsoft Visual C++ generated resource script.
+//
+#include "resource.h"
+
+#define APSTUDIO_READONLY_SYMBOLS
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 2 resource.
+//
+#include "afxres.h"
+
+/////////////////////////////////////////////////////////////////////////////
+#undef APSTUDIO_READONLY_SYMBOLS
+
+/////////////////////////////////////////////////////////////////////////////
+// Englisch (USA) resources
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
+#ifdef _WIN32
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+#pragma code_page(1252)
+#endif //_WIN32
+
+#ifdef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// TEXTINCLUDE
+//
+
+1 TEXTINCLUDE 
+BEGIN
+    "resource.h\0"
+END
+
+2 TEXTINCLUDE 
+BEGIN
+    "#include ""afxres.h""\r\n"
+    "\0"
+END
+
+3 TEXTINCLUDE 
+BEGIN
+    "#define _AFX_NO_SPLITTER_RESOURCES\r\n"
+    "#define _AFX_NO_OLE_RESOURCES\r\n"
+    "#define _AFX_NO_TRACKER_RESOURCES\r\n"
+    "#define _AFX_NO_PROPERTY_RESOURCES\r\n"
+    "\r\n"
+    "#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)\r\n"
+    "LANGUAGE 9, 1\r\n"
+    "#pragma code_page(1252)\r\n"
+    "#include ""res\\FLModManager.rc2""  // non-Microsoft Visual C++ edited resources\r\n"
+    "#include ""afxres.rc""         // Standard components\r\n"
+    "#endif\r\n"
+    "\0"
+END
+
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Icon
+//
+
+// Icon with lowest ID value placed first to ensure application icon
+// remains consistent on all systems.
+IDR_MAINFRAME           ICON                    "res\\FLModManager.ico"
+IDI_DISABLED            ICON                    "res\\mod_status_disabled.ico"
+IDI_ENABLED             ICON                    "res\\mod_status_enabled.ico"
+IDI_NO                  ICON                    "res\\no.ico"
+IDI_OK                  ICON                    "res\\ok.ico"
+IDI_CANCEL              ICON                    "res\\cancel.ico"
+IDI_TRASH               ICON                    "res\\trash.ico"
+IDI_TEXT                ICON                    "res\\text.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog
+//
+
+IDD_ABOUTBOX DIALOGEX 0, 0, 340, 265
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | 
+    WS_SYSMENU
+CAPTION "About Freelancer Mod Manager"
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    ICON            IDR_MAINFRAME,IDC_STATIC,14,15,20,20
+    LTEXT           "Freelancer Mod Manager v1.5 beta 1",IDC_STATIC,40,10,
+                    131,8,SS_NOPREFIX
+    LTEXT           "By Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner",
+                    IDC_STATIC,51,25,162,8
+    DEFPUSHBUTTON   "OK",IDOK,283,7,50,14,WS_GROUP
+    LTEXT           "Uses the ZipArchive library by Tadeusz Dracz, CHyperLink by Chris Maunder, CButtonST by Davide Calabro, Splasher by PJ Naughter, ResizableLib by Paolo Messina, CSingleInstance by Justin Hallet, COptionTree by Matthew R. Miller, and LZMA SDK by Igor Pavlov",
+                    IDC_STATIC,24,57,302,25
+    LTEXT           "Incorporates the BINI decompressor v1.1 code by Mario ""HCl"" Brito",
+                    IDC_STATIC,24,86,216,8
+    GROUPBOX        "Credits",IDC_STATIC,18,46,315,104
+    LTEXT           "Splash screen by Paul H, and icons by Nightshade!",
+                    IDC_STATIC,24,98,162,8
+    LTEXT           "Thanks to anttch360, Reynen, and many others for all the help they've given me finding bugs!",
+                    IDC_STATIC,24,110,302,8
+    LTEXT           "Above all, I'd like to thank   esus, who gave me my abilities and through whom all things are possible!",
+                    IDC_STATIC,24,125,253,17
+    LTEXT           "Jesus,",IDC_JESUS,109,125,22,9
+    GROUPBOX        "Donations",IDC_STATIC,18,155,315,103
+    LTEXT           "Though FLMM is (and always will be) completely free, I do accept and appreciate donations. It doesn't matter how little or how much money you give; I even enjoy postcards :)",
+                    IDC_STATIC,24,167,301,17
+    LTEXT           "E-mail me",IDC_EMAILME1,24,188,31,8
+    LTEXT           "if you have questions or want my address (have ""FLMM"" in the subject to get past                                                                         my junk mail filter!)",
+                    IDC_STATIC,57,188,269,16
+    PUSHBUTTON      "Donate via PayPal",IDC_PAYPAL,24,203,83,14
+    LTEXT           "   I wish to give a BIG thanks to the following people who've donated: Kevin Gilbert, Hans Muth, Danny Reed, Maurice, Dieter Hamann, James Dixon, Jason Malkoff, John Miller, Martin King, and Christian Aichert.",
+                    IDC_STATIC,24,225,301,25
+    LTEXT           "I really appreciate it!",IDC_STATIC,183,245,68,8
+END
+
+IDD_FLMODMANAGER_DIALOG DIALOGEX 0, 0, 470, 290
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_MINIMIZEBOX | WS_POPUP | 
+    WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "Freelancer Mod Manager v1.5 beta 1"
+MENU IDR_MENU1
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "Close",IDOK,416,186,50,16
+    LTEXT           "",IDC_CONFLICTS,175,182,135,26
+    PUSHBUTTON      "Install mod",IDC_PROCESS,319,186,91,16
+    LTEXT           "List of mods:",IDC_MODLISTLABEL,179,6,42,8
+    GROUPBOX        "Mod details:",IDC_GROUPBOX1,7,6,158,199
+    EDITTEXT        IDC_LOG,9,216,440,60,ES_MULTILINE | ES_AUTOVSCROLL | 
+                    ES_READONLY | WS_VSCROLL
+    LTEXT           "Log:",IDC_LOGLABEL,5,207,17,8
+    LTEXT           "Author(s):",IDC_STATIC,14,20,34,8
+    LTEXT           "",IDC_AUTHORS,50,20,105,26
+    LTEXT           "Description:",IDC_STATIC,15,46,39,8
+    EDITTEXT        IDC_DESCRIPTION,14,55,143,124,ES_MULTILINE | ES_READONLY | 
+                    WS_VSCROLL
+    PUSHBUTTON      "View mod readme",IDC_VIEWREADME,38,181,84,23
+    PUSHBUTTON      "Delete mod",IDC_DELETEMOD,409,3,55,13
+    CONTROL         "",IDC_MODLIST,"SysListView32",LVS_LIST | LVS_SINGLESEL | 
+                    LVS_SHOWSELALWAYS | LVS_ALIGNLEFT | WS_BORDER | 
+                    WS_TABSTOP,175,17,291,161,WS_EX_ACCEPTFILES
+    CONTROL         "",IDC_PROGRESS1,"msctls_progress32",NOT WS_VISIBLE | 
+                    WS_BORDER,193,186,193,14
+    LTEXT           "Goto mod's homepage",IDC_MODLINK,87,46,72,8
+    LTEXT           "Launch Freelancer",IDC_LAUNCHFL,9,279,60,8,SS_NOTIFY
+    LTEXT           "How do I make a mod work with FLMM?",IDC_MODDOC,77,279,
+                    126,8
+    LTEXT           "FAQ/Troubleshooting",IDC_FAQ,211,279,69,8
+    LTEXT           "Check for new version/download more mods",IDC_FLMMLINK,
+                    295,279,142,8
+END
+
+IDD_PROGRESS DIALOGEX 0, 0, 252, 46
+STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_FIXEDSYS | 
+    DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION
+EXSTYLE WS_EX_TOPMOST
+CAPTION "Unzipping mod..."
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    CONTROL         "",IDC_UNZIPPROGRESS,"msctls_progress32",WS_BORDER,7,25,
+                    238,14
+    LTEXT           "Static",IDC_INFO,7,7,238,15
+END
+
+IDD_MODOPTIONS DIALOGEX 0, 0, 395, 217
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | 
+    WS_SYSMENU
+CAPTION "Choose mod options..."
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "OK",IDOK,338,196,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,276,196,50,14
+    LTEXT           "",IDC_OPTIONTREELOC,7,7,388,187,NOT WS_VISIBLE
+END
+
+IDD_INFODLG DIALOGEX 0, 0, 306, 187
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | 
+    WS_SYSMENU
+CAPTION "Mod Information Dialog"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    PUSHBUTTON      "No",IDCANCEL,187,166,50,14
+    DEFPUSHBUTTON   "Yes",IDOK,249,166,50,14
+    LTEXT           "Static",IDC_MODINFOTEXT1,15,7,284,8
+    EDITTEXT        IDC_MODINFOEDIT1,7,19,292,123,ES_MULTILINE | ES_READONLY | 
+                    WS_VSCROLL | NOT WS_TABSTOP
+    LTEXT           "Static",IDC_INFOQUESTION,21,148,278,15
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,5,0,0
+ PRODUCTVERSION 1,5,0,0
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x4L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904e4"
+        BEGIN
+            VALUE "CompanyName", "by Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner"
+            VALUE "FileDescription", "Freelancer Mod Manager main executeable"
+            VALUE "FileVersion", "1.5 beta 1"
+            VALUE "InternalName", "FLModManager.exe"
+            VALUE "OriginalFilename", "FLModManager.exe"
+            VALUE "ProductName", "Freelancer Mod Manager"
+            VALUE "ProductVersion", "1.5 beta 1"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// DESIGNINFO
+//
+
+#ifdef APSTUDIO_INVOKED
+GUIDELINES DESIGNINFO 
+BEGIN
+    IDD_ABOUTBOX, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 333
+        VERTGUIDE, 18
+        VERTGUIDE, 24
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 258
+    END
+
+    IDD_FLMODMANAGER_DIALOG, DIALOG
+    BEGIN
+        RIGHTMARGIN, 466
+        VERTGUIDE, 449
+        BOTTOMMARGIN, 270
+        HORZGUIDE, 186
+        HORZGUIDE, 276
+        HORZGUIDE, 279
+    END
+
+    IDD_PROGRESS, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 245
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 39
+    END
+
+    IDD_MODOPTIONS, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 210
+        HORZGUIDE, 7
+        HORZGUIDE, 194
+    END
+
+    IDD_INFODLG, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 299
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 180
+    END
+END
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// RT_MANIFEST
+//
+
+IDR_MANIFEST            RT_MANIFEST             "res\\FLModManager.manifest"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Menu
+//
+
+IDR_MENU1 MENU 
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Launch Freelancer\tCtrl-F",  ID_FILE_LAUNCHFREELANCER
+        MENUITEM "Launch FL&Server\tCtrl-D",    ID_FILE_LAUNCHFLSERVER
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tCtrl-X",               ID_FILE_EXIT
+    END
+    POPUP "&Options"
+    BEGIN
+        MENUITEM "&Show splash screen at startup", 
+                                                ID_OPTIONS_SHOWSPLASHSCREEN
+        MENUITEM "&Close FLMM when launching Freelancer or FLServer", 151
+        MENUITEM "Make modified files &read-only when a mod is activated (prevents tampering)", 
+                                                150
+        MENUITEM "&Automatically move saved games to different folders", 
+                                                ID_OPTIONS_AUTOMATICALLYMOVESAVEDGAMES
+
+        MENUITEM "R&emember size of dialog",    ID_OPTIONS_ENABLESAVERESTORE
+        MENUITEM "Enable caching (faster activation of mods that support it)", 
+                                                ID_OPTIONS_ENABLEMODCACHING
+        MENUITEM "Check for mod updates on activating", 
+                                                ID_OPTIONS_CHECKFORMODUPDATESONACTIVATING
+
+        MENUITEM "Ensure new listserver (fllistserver.com) will be used", 
+                                                ID_OPTIONS_USENEWLISTSERVER
+        MENUITEM SEPARATOR
+        MENUITEM "Choose a different &Freelancer directory", 
+                                                ID_OPTIONS_CHOOSEADIFFERENTFREELANCERDIRECTORY
+
+        POPUP "Change colors"
+        BEGIN
+            MENUITEM "&Deactivated mod",            ID_CHANGECOLORS_DEACTIVATEDMOD
+
+            MENUITEM "&Activated mod",              ID_CHANGECOLORS_ACTIVATEDMOD
+
+            MENUITEM "&Possibly incompatible mod",  161
+            MENUITEM "&Incompatible mod",           ID_CHANGECOLORS_INCOMPATIBLEMOD
+
+        END
+        POPUP "Do saved-game auto-move to other users' saved game folders"
+        BEGIN
+            MENUITEM "Locate user #2's saved game folder", ID_USER2FOLDER
+            MENUITEM "Locate user #3's saved game folder", ID_USER3FOLDER
+        END
+    END
+    POPUP "&Tools"
+    BEGIN
+        MENUITEM "Open &mods folder\tCtrl-M",   ID_TOOLS_OPENMODSFOLDER
+        MENUITEM "Open &saved game folder\tCtrl-S", 
+                                                ID_TOOLS_OPENSAVEDGAMEFOLDER
+        MENUITEM SEPARATOR
+        MENUITEM "Create &version.xml\tCtrl-V", ID_TOOLS_CREATEVERSIONXML
+        MENUITEM SEPARATOR
+        MENUITEM "Reloadmods\tF5",              ID_TOOLS_RELOADMODS
+        MENUITEM "&Restore backups\tCtrl-R",    ID_TOOLS_RESTOREBACKUPS
+        MENUITEM "&Clear mod cache\tCtrl-C",    ID_TOOLS_CLEARMODCACHE
+        MENUITEM "&Erase Log\tCtrl-E",          ID_TOOLS_ERASELOG
+        MENUITEM "&Delete Autosave (might fix startup crash)", 
+                                                ID_TOOLS_DELETEAUTOSAVE
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "View &Readme",                ID_HELP_README
+        MENUITEM "F.A.Q./Troubleshooting info", ID_HELP_VIEWF
+        MENUITEM "&How do I make a mod work with FLMM?", 
+                                                ID_HELP_HOWDOIMAKEAMODWORKWITHFLMM
+
+        MENUITEM SEPARATOR
+        MENUITEM "&Check for new version\\more official mods", 
+                                                ID_HELP_CHECKFORNEWVERSION
+        MENUITEM SEPARATOR
+        MENUITEM "&About/Donation info",        ID_HELP_ABOUT
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Bitmap
+//
+
+IDB_SPLASH              BITMAP                  "res\\splash.bmp"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Accelerator
+//
+
+IDR_ACCELERATOR1 ACCELERATORS 
+BEGIN
+    "X",            ID_FILE_EXIT,           VIRTKEY, CONTROL, NOINVERT
+    "D",            ID_FILE_LAUNCHFLSERVER, VIRTKEY, CONTROL, NOINVERT
+    "F",            ID_FILE_LAUNCHFREELANCER, VIRTKEY, CONTROL, NOINVERT
+    "C",            ID_TOOLS_CLEARMODCACHE, VIRTKEY, CONTROL, NOINVERT
+    "V",            ID_TOOLS_CREATEVERSIONXML, VIRTKEY, CONTROL, NOINVERT
+    "M",            ID_TOOLS_OPENMODSFOLDER, VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_TOOLS_OPENSAVEDGAMEFOLDER, VIRTKEY, CONTROL, NOINVERT
+    VK_F5,          ID_TOOLS_RELOADMODS,    VIRTKEY, NOINVERT
+    "R",            ID_TOOLS_RESTOREBACKUPS, VIRTKEY, CONTROL, NOINVERT
+    "E",            ID_TOOLS_ERASELOG,      VIRTKEY, CONTROL, NOINVERT
+END
+
+#endif    // Englisch (USA) resources
+/////////////////////////////////////////////////////////////////////////////
+
+
+
+#ifndef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 3 resource.
+//
+#define _AFX_NO_SPLITTER_RESOURCES
+#define _AFX_NO_OLE_RESOURCES
+#define _AFX_NO_TRACKER_RESOURCES
+#define _AFX_NO_PROPERTY_RESOURCES
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
+LANGUAGE 9, 1
+#pragma code_page(1252)
+#include "res\FLModManager.rc2"  // non-Microsoft Visual C++ edited resources
+#include "afxres.rc"         // Standard components
+#endif
+
+/////////////////////////////////////////////////////////////////////////////
+#endif    // not APSTUDIO_INVOKED
+
