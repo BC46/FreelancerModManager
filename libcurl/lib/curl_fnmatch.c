@@ -96,25 +96,25 @@ static int parsekeyword(const unsigned char **pattern, unsigned char *charset)
 #undef KEYLEN
 
   *pattern = p; /* move caller's pattern pointer */
-  if(!strcmp(keyword, "digit"))
+  if(strcmp(keyword, "digit") == 0)
     charset[CURLFNM_DIGIT] = 1;
-  else if(!strcmp(keyword, "alnum"))
+  else if(strcmp(keyword, "alnum") == 0)
     charset[CURLFNM_ALNUM] = 1;
-  else if(!strcmp(keyword, "alpha"))
+  else if(strcmp(keyword, "alpha") == 0)
     charset[CURLFNM_ALPHA] = 1;
-  else if(!strcmp(keyword, "xdigit"))
+  else if(strcmp(keyword, "xdigit") == 0)
     charset[CURLFNM_XDIGIT] = 1;
-  else if(!strcmp(keyword, "print"))
+  else if(strcmp(keyword, "print") == 0)
     charset[CURLFNM_PRINT] = 1;
-  else if(!strcmp(keyword, "graph"))
+  else if(strcmp(keyword, "graph") == 0)
     charset[CURLFNM_GRAPH] = 1;
-  else if(!strcmp(keyword, "space"))
+  else if(strcmp(keyword, "space") == 0)
     charset[CURLFNM_SPACE] = 1;
-  else if(!strcmp(keyword, "blank"))
+  else if(strcmp(keyword, "blank") == 0)
     charset[CURLFNM_BLANK] = 1;
-  else if(!strcmp(keyword, "upper"))
+  else if(strcmp(keyword, "upper") == 0)
     charset[CURLFNM_UPPER] = 1;
-  else if(!strcmp(keyword, "lower"))
+  else if(strcmp(keyword, "lower") == 0)
     charset[CURLFNM_LOWER] = 1;
   else
     return SETCHARSET_FAIL;
@@ -248,136 +248,103 @@ fail:
   return SETCHARSET_FAIL;
 }
 
-/* match one pattern token against one string character, advancing both */
-static int matchtoken(const unsigned char **pp, const unsigned char **sp)
+static int loop(const unsigned char *pattern, const unsigned char *string,
+                int maxstars)
 {
-  const unsigned char *p = *pp;
-  const unsigned char *s = *sp;
+  const unsigned char *p = (const unsigned char *)pattern;
+  const unsigned char *s = (const unsigned char *)string;
+  unsigned char charset[CURLFNM_CHSET_SIZE] = { 0 };
 
-  switch(*p) {
-  case '?':
-    break;
-  case '\\':
-    if(p[1])
-      p++;
-    if(*s != *p)
-      return 0;
-    break;
-  case '[': {
-    unsigned char charset[CURLFNM_CHSET_SIZE];
-    const unsigned char *pp2 = p + 1; /* Copy in case of syntax error. */
-    bool found = FALSE;
-    if(!setcharset(&pp2, charset))
-      return -1; /* Syntax error in set; mismatch! */
-    if(charset[(unsigned int)*s])
-      found = TRUE;
-    else if(charset[CURLFNM_ALNUM])
-      found = ISALNUM(*s);
-    else if(charset[CURLFNM_ALPHA])
-      found = ISALPHA(*s);
-    else if(charset[CURLFNM_DIGIT])
-      found = ISDIGIT(*s);
-    else if(charset[CURLFNM_XDIGIT])
-      found = ISXDIGIT(*s);
-    else if(charset[CURLFNM_PRINT])
-      found = ISPRINT(*s);
-    else if(charset[CURLFNM_SPACE])
-      found = ISBLANK(*s);
-    else if(charset[CURLFNM_UPPER])
-      found = ISUPPER(*s);
-    else if(charset[CURLFNM_LOWER])
-      found = ISLOWER(*s);
-    else if(charset[CURLFNM_BLANK])
-      found = ISBLANK(*s);
-    else if(charset[CURLFNM_GRAPH])
-      found = ISGRAPH(*s);
+  for(;;) {
+    const unsigned char *pp;
 
-    if(charset[CURLFNM_NEGATE])
-      found = !found;
-
-    if(!found)
-      return 0;
-    *pp = pp2 + 1;
-    *sp = s + 1;
-    return 1;
-  }
-  default:
-    if(*p != *s)
-      return 0;
-    break;
-  }
-  *pp = p + 1;
-  *sp = s + 1;
-  return 1;
-}
-
-/* greedy match with backtracking to the most recent '*' */
-static int loop(const unsigned char *pattern, const unsigned char *string)
-{
-  const unsigned char *p = pattern;
-  const unsigned char *s = string;
-  const unsigned char *star_p = NULL;
-  const unsigned char *star_s = NULL;
-  int maxstars = 2;
-
-  while(*s) {
-    if(*p == '*') {
+    switch(*p) {
+    case '*':
       if(!maxstars)
         return CURL_FNMATCH_NOMATCH;
-      maxstars--;
+      /* Regroup consecutive stars and question marks. This can be done because
+         '*?*?*' can be expressed as '??*'. */
       for(;;) {
-        p++;
-        if(!*p)
+        if(*++p == '\0')
           return CURL_FNMATCH_MATCH;
         if(*p == '?') {
-          if(!*s)
+          if(!*s++)
             return CURL_FNMATCH_NOMATCH;
-          s++;
         }
         else if(*p != '*')
           break;
       }
-      star_p = p;
-      star_s = s;
-    }
-    else if(*p) {
-      const unsigned char *np = p;
-      const unsigned char *ns = s;
-      int r = matchtoken(&np, &ns);
-      if(r < 0)
-        return CURL_FNMATCH_NOMATCH;
-      if(r) {
-        p = np;
-        s = ns;
-        continue;
+      /* Skip string characters until we find a match with pattern suffix. */
+      for(maxstars--; *s; s++) {
+        if(loop(p, s, maxstars) == CURL_FNMATCH_MATCH)
+          return CURL_FNMATCH_MATCH;
       }
-      if(!star_p)
+      return CURL_FNMATCH_NOMATCH;
+    case '?':
+      if(!*s)
         return CURL_FNMATCH_NOMATCH;
-      p = star_p;
-      s = ++star_s;
-    }
-    else if(star_p) {
-      p = star_p;
-      s = ++star_s;
-    }
-    else
-      return CURL_FNMATCH_NOMATCH;
-  }
-  while(*p == '*') {
-    if(!maxstars)
-      return CURL_FNMATCH_NOMATCH;
-    maxstars--;
-    do {
+      s++;
       p++;
-      if(*p == '?')
+      break;
+    case '\0':
+      return *s ? CURL_FNMATCH_NOMATCH : CURL_FNMATCH_MATCH;
+    case '\\':
+      if(p[1])
+        p++;
+      if(*s++ != *p++)
         return CURL_FNMATCH_NOMATCH;
-    } while(*p == '*');
+      break;
+    case '[':
+      pp = p + 1; /* Copy in case of syntax error in set. */
+      if(setcharset(&pp, charset)) {
+        bool found = FALSE;
+        if(!*s)
+          return CURL_FNMATCH_NOMATCH;
+        if(charset[(unsigned int)*s])
+          found = TRUE;
+        else if(charset[CURLFNM_ALNUM])
+          found = ISALNUM(*s);
+        else if(charset[CURLFNM_ALPHA])
+          found = ISALPHA(*s);
+        else if(charset[CURLFNM_DIGIT])
+          found = ISDIGIT(*s);
+        else if(charset[CURLFNM_XDIGIT])
+          found = ISXDIGIT(*s);
+        else if(charset[CURLFNM_PRINT])
+          found = ISPRINT(*s);
+        else if(charset[CURLFNM_SPACE])
+          found = ISBLANK(*s);
+        else if(charset[CURLFNM_UPPER])
+          found = ISUPPER(*s);
+        else if(charset[CURLFNM_LOWER])
+          found = ISLOWER(*s);
+        else if(charset[CURLFNM_BLANK])
+          found = ISBLANK(*s);
+        else if(charset[CURLFNM_GRAPH])
+          found = ISGRAPH(*s);
+
+        if(charset[CURLFNM_NEGATE])
+          found = !found;
+
+        if(!found)
+          return CURL_FNMATCH_NOMATCH;
+        p = pp + 1;
+        s++;
+        break;
+      }
+      /* Syntax error in set; mismatch! */
+      return CURL_FNMATCH_NOMATCH;
+
+    default:
+      if(*p++ != *s++)
+        return CURL_FNMATCH_NOMATCH;
+      break;
+    }
   }
-  return *p ? CURL_FNMATCH_NOMATCH : CURL_FNMATCH_MATCH;
 }
 
 /*
- * @unittest 1307
+ * @unittest: 1307
  */
 int Curl_fnmatch(void *ptr, const char *pattern, const char *string)
 {
@@ -387,13 +354,13 @@ int Curl_fnmatch(void *ptr, const char *pattern, const char *string)
     return CURL_FNMATCH_FAIL;
   }
   return loop((const unsigned char *)pattern,
-              (const unsigned char *)string);
+              (const unsigned char *)string, 2);
 }
 #else /* HAVE_FNMATCH */
 
 #include <fnmatch.h>
 /*
- * @unittest 1307
+ * @unittest: 1307
  */
 int Curl_fnmatch(void *ptr, const char *pattern, const char *string)
 {

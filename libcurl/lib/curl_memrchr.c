@@ -36,11 +36,17 @@
  */
 void *Curl_memrchr(const void *s, int c, size_t n)
 {
-  const unsigned char *p = s;
+  if(n > 0) {
+    const unsigned char *p = s;
+    const unsigned char *q = s;
 
-  while(n) {
-    if(p[--n] == (unsigned char)c)
-      return CURL_UNCONST(p + n);
+    p += n - 1;
+
+    while(p >= q) {
+      if(*p == (unsigned char)c)
+        return CURL_UNCONST(p);
+      p--;
+    }
   }
   return NULL;
 }

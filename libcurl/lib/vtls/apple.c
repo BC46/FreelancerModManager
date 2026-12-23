@@ -36,44 +36,36 @@
 
    "SSL/TLS Strong Encryption: An Introduction"
    https://httpd.apache.org/docs/2.0/ssl/ssl_intro.html
- */
+*/
 
-#include "curl_setup.h"
+#include "../curl_setup.h"
+
+#include "../urldata.h"
+#include "../cfilters.h"
+#include "../curl_trc.h"
+#include "vtls.h"
+#include "apple.h"
 
 #ifdef USE_APPLE_SECTRUST
-
-#include "urldata.h"
-#include "cfilters.h"
-#include "curl_trc.h"
-#include "vtls/vtls.h"
-#include "vtls/apple.h"
-
 #include <Security/Security.h>
+#endif
 
-#if (defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && \
-             __MAC_OS_X_VERSION_MAX_ALLOWED >= 101400) || \
-    (defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && \
-             __IPHONE_OS_VERSION_MAX_ALLOWED >= 120000) || \
-    (defined(__TV_OS_VERSION_MAX_ALLOWED) && \
-             __TV_OS_VERSION_MAX_ALLOWED >= 120000) || \
-    (defined(__WATCH_OS_VERSION_MAX_ALLOWED) && \
-             __WATCH_OS_VERSION_MAX_ALLOWED >= 50000) || \
-    (defined(__VISION_OS_VERSION_MAX_ALLOWED) && \
-             __VISION_OS_VERSION_MAX_ALLOWED >= 10000)
+
+#ifdef USE_APPLE_SECTRUST
+#define SSL_SYSTEM_VERIFIER
+
+#if (defined(MAC_OS_X_VERSION_MAX_ALLOWED) &&   \
+     MAC_OS_X_VERSION_MAX_ALLOWED >= 101400) || \
+  (defined(__IPHONE_OS_VERSION_MAX_ALLOWED) &&  \
+   __IPHONE_OS_VERSION_MAX_ALLOWED >= 120000)
 #define SUPPORTS_SecTrustEvaluateWithError 1
 #endif
 
 #if defined(SUPPORTS_SecTrustEvaluateWithError) && \
-  ((defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && \
-            __MAC_OS_X_VERSION_MIN_REQUIRED >= 101400) || \
-   (defined(__IPHONE_OS_VERSION_MIN_REQUIRED) && \
-            __IPHONE_OS_VERSION_MIN_REQUIRED >= 120000) || \
-   (defined(__TV_OS_VERSION_MIN_REQUIRED) && \
-            __TV_OS_VERSION_MIN_REQUIRED >= 120000) || \
-   (defined(__WATCH_OS_VERSION_MIN_REQUIRED) && \
-            __WATCH_OS_VERSION_MIN_REQUIRED >= 50000) || \
-   (defined(__VISION_OS_VERSION_MIN_REQUIRED) && \
-            __VISION_OS_VERSION_MIN_REQUIRED >= 10000))
+  ((defined(MAC_OS_X_VERSION_MIN_REQUIRED) &&      \
+    MAC_OS_X_VERSION_MIN_REQUIRED >= 101400) ||    \
+   (defined(__IPHONE_OS_VERSION_MIN_REQUIRED) &&   \
+    __IPHONE_OS_VERSION_MIN_REQUIRED >= 120000))
 #define REQUIRES_SecTrustEvaluateWithError 1
 #endif
 
@@ -83,16 +75,10 @@
 #undef SUPPORTS_SecTrustEvaluateWithError
 #endif
 
-#if (defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && \
-             __MAC_OS_X_VERSION_MAX_ALLOWED >= 100900) || \
-    (defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && \
-             __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000) || \
-    (defined(__TV_OS_VERSION_MAX_ALLOWED) && \
-             __TV_OS_VERSION_MAX_ALLOWED >= 90000) || \
-    (defined(__WATCH_OS_VERSION_MAX_ALLOWED) && \
-             __WATCH_OS_VERSION_MAX_ALLOWED >= 20000) || \
-    (defined(__VISION_OS_VERSION_MAX_ALLOWED) && \
-             __VISION_OS_VERSION_MAX_ALLOWED >= 10000)
+#if (defined(MAC_OS_X_VERSION_MAX_ALLOWED) &&   \
+     MAC_OS_X_VERSION_MAX_ALLOWED >= 100900) || \
+  (defined(__IPHONE_OS_VERSION_MAX_ALLOWED) &&  \
+   __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000)
 #define SUPPORTS_SecOCSP 1
 #endif
 
@@ -103,10 +89,9 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
                                 Curl_vtls_get_cert_der *der_cb,
                                 void *cb_user_data,
                                 const unsigned char *ocsp_buf,
-                                size_t ocsp_len,
-                                bool require_ocsp)
+                                size_t ocsp_len)
 {
-  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
+  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
   CURLcode result = CURLE_OK;
   SecTrustRef trust = NULL;
   SecPolicyRef policy = NULL;
@@ -121,7 +106,7 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
 
   if(conn_config->verifyhost) {
     host_str = CFStringCreateWithCString(NULL,
-      peer->sni ? peer->sni : peer->origin->hostname, kCFStringEncodingUTF8);
+      peer->sni ? peer->sni : peer->hostname, kCFStringEncodingUTF8);
     if(!host_str) {
       result = CURLE_OUT_OF_MEMORY;
       goto out;
@@ -146,15 +131,27 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
 
 #if defined(HAVE_BUILTIN_AVAILABLE) && defined(SUPPORTS_SecOCSP)
   {
-    if(!conn_config->no_revoke) {
+    struct ssl_config_data *ssl_config = Curl_ssl_cf_get_config(cf, data);
+    if(!ssl_config->no_revoke) {
       if(__builtin_available(macOS 10.9, iOS 7, tvOS 9, watchOS 2, *)) {
-        /* Even without this set, validation seemingly-unavoidably fails
+        /* Even without this set, validation will seemingly-unavoidably fail
          * for certificates that trustd already knows to be revoked.
          * This policy further allows trustd to consult CRLs and OCSP data
          * to determine revocation status (which it may then cache). */
         CFOptionFlags revocation_flags = kSecRevocationUseAnyAvailableMethod;
-        if(require_ocsp)
+#if 0
+        /* `revoke_best_effort` is off by default in libcurl. When we
+         * add `kSecRevocationRequirePositiveResponse` to the Apple
+         * Trust policies, it interprets this as it NEEDs a confirmation
+         * of a cert being NOT REVOKED. Which not in general available for
+         * certificates on the Internet.
+         * It seems that applications using this policy are expected to PIN
+         * their certificate public keys or verification will fail.
+         * This does not seem to be what we want here. */
+        if(!ssl_config->revoke_best_effort) {
           revocation_flags |= kSecRevocationRequirePositiveResponse;
+        }
+#endif
         policy = SecPolicyCreateRevocation(revocation_flags);
         if(!policy) {
           result = CURLE_OUT_OF_MEMORY;
@@ -165,14 +162,6 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
       }
     }
   }
-#else
-  /* OCSP check not available in this Apple OS version. */
-  if(require_ocsp) {
-    failf(data, "Apple SecTrust version does not support OCSP checks");
-    result = CURLE_SSL_INVALIDCERTSTATUS;
-    goto out;
-  }
-
 #endif
 
   cert_array = CFArrayCreateMutable(NULL, num_certs, &kCFTypeArrayCallBacks);
@@ -215,33 +204,25 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
     goto out;
   }
 
-  if(ocsp_len > 0) {
-    bool checked = FALSE;
 #if defined(HAVE_BUILTIN_AVAILABLE) && defined(SUPPORTS_SecOCSP)
+  if(ocsp_len > 0) {
     if(__builtin_available(macOS 10.9, iOS 7, tvOS 9, watchOS 2, *)) {
       CFDataRef ocspdata = CFDataCreate(NULL, ocsp_buf, (CFIndex)ocsp_len);
-      if(!ocspdata) {
-        result = CURLE_OUT_OF_MEMORY;
-        goto out;
-      }
+
       status = SecTrustSetOCSPResponse(trust, ocspdata);
       CFRelease(ocspdata);
       if(status != noErr) {
-        failf(data, "Apple SecTrust: failed to set OCSP response: %d",
+        failf(data, "Apple SecTrust: failed to set OCSP response: %i",
               (int)status);
         result = CURLE_PEER_FAILED_VERIFICATION;
         goto out;
       }
-      checked = TRUE;
-    }
-#endif
-    if(!checked) {
-      (void)ocsp_buf;
-      failf(data, "Apple SecTrust: OCSP verification not supported");
-      result = CURLE_NOT_BUILT_IN;
-      goto out;
     }
   }
+#else
+  (void)ocsp_buf;
+  (void)ocsp_len;
+#endif
 
 #ifdef SUPPORTS_SecTrustEvaluateWithError
 #ifdef HAVE_BUILTIN_AVAILABLE
@@ -261,14 +242,14 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
         err_desc = curlx_malloc(size + 1);
         if(err_desc) {
           if(!CFStringGetCString(error_ref, err_desc, size,
-                                 kCFStringEncodingUTF8))
-            curlx_safefree(err_desc);
+                                 kCFStringEncodingUTF8)) {
+            curlx_free(err_desc);
+            err_desc = NULL;
+          }
         }
       }
-      failf(data, "Apple SecTrust failure %ld%s%s", code,
+      infof(data, "Apple SecTrust failure %ld%s%s", code,
             err_desc ? ": " : "", err_desc ? err_desc : "");
-      if(code == errSecIncompleteCertRevocationCheck)
-        result = CURLE_SSL_INVALIDCERTSTATUS;
     }
   }
   else
@@ -279,7 +260,7 @@ CURLcode Curl_vtls_apple_verify(struct Curl_cfilter *cf,
     status = SecTrustEvaluate(trust, &sec_result);
 
     if(status != noErr) {
-      failf(data, "Apple SecTrust verification failed: error %d", (int)status);
+      failf(data, "Apple SecTrust verification failed: error %i", (int)status);
       result = CURLE_PEER_FAILED_VERIFICATION;
     }
     else if((sec_result == kSecTrustResultUnspecified) ||
@@ -311,18 +292,6 @@ out:
   if(trust)
     CFRelease(trust);
   return result;
-}
-
-bool Curl_vtls_apple_verifies_ocsp(struct Curl_cfilter *cf,
-                                   struct Curl_easy *data)
-{
-  (void)cf;
-  (void)data;
-#if defined(HAVE_BUILTIN_AVAILABLE) && defined(SUPPORTS_SecOCSP)
-  return TRUE;
-#else
-  return FALSE;
-#endif
 }
 
 #endif /* USE_APPLE_SECTRUST */

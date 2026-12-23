@@ -29,7 +29,6 @@
 #include "vtls/vtls.h"
 #include "connect.h" /* Curl_getconnectinfo() */
 #include "bufref.h"
-#include "url.h" /* Curl_uc_to_curlcode() */
 #include "curlx/strparse.h"
 
 /*
@@ -44,9 +43,15 @@ void Curl_initinfo(struct Curl_easy *data)
   struct Progress *pro = &data->progress;
   struct PureInfo *info = &data->info;
 
-  memset(&pro->delta, 0, sizeof(pro->delta));
-  memset(&pro->total, 0, sizeof(pro->total));
-  pro->startransfer_added = FALSE;
+  pro->t_nslookup = 0;
+  pro->t_connect = 0;
+  pro->t_appconnect = 0;
+  pro->t_pretransfer = 0;
+  pro->t_posttransfer = 0;
+  pro->t_starttransfer = 0;
+  pro->timespent = 0;
+  pro->t_redirect = 0;
+  pro->is_t_startransfer_set = FALSE;
 
   info->httpcode = 0;
   info->httpproxycode = 0;
@@ -62,72 +67,34 @@ void Curl_initinfo(struct Curl_easy *data)
   info->httpauthpicked = 0;
   info->numconnects = 0;
 
-  curlx_safefree(info->contenttype);
-  curlx_safefree(info->wouldredirect);
-  curlx_safefree(info->effective_url);
+  curlx_free(info->contenttype);
+  info->contenttype = NULL;
+
+  curlx_free(info->wouldredirect);
+  info->wouldredirect = NULL;
 
   memset(&info->primary, 0, sizeof(info->primary));
   info->retry_after = 0;
 
   info->conn_scheme = 0;
   info->conn_protocol = 0;
-  info->used_proxy = 0;
 
 #ifdef USE_SSL
   Curl_ssl_free_certinfo(data);
 #endif
 }
 
-static CURLcode effective_url(struct Curl_easy *data,
-                              const char **param_charp)
-{
-  const char *s = Curl_bufref_ptr(&data->state.url);
-  /* never return the URL unfiltered */
-  *param_charp = s ? NULL : "";
-  if(s) {
-    char *url = NULL;
-    /* Make a copy of the URL without credentials */
-    CURLU *u = curl_url();
-    CURLUcode uc;
-    if(!u)
-      return CURLE_OUT_OF_MEMORY;
-
-    uc = curl_url_set(u, CURLUPART_URL, s,
-                      CURLU_NON_SUPPORT_SCHEME |
-                      (data->set.path_as_is ? CURLU_PATH_AS_IS : 0));
-    if(!uc)
-      uc = curl_url_set(u, CURLUPART_USER, NULL, 0);
-    if(!uc)
-      uc = curl_url_set(u, CURLUPART_PASSWORD, NULL, 0);
-    if(!uc)
-      uc = curl_url_get(u, CURLUPART_URL, &url, CURLU_GET_EMPTY);
-
-    curl_url_cleanup(u);
-
-    if(uc || !url)
-      return uc ? Curl_uc_to_curlcode(uc) : CURLE_OUT_OF_MEMORY;
-    if(strcmp(url, s)) {
-      /* they are different */
-      curlx_free(data->info.effective_url);
-      data->info.effective_url = url;
-      *param_charp = url;
-    }
-    else {
-      curl_free(url);
-      *param_charp = s;
-    }
-  }
-  return CURLE_OK;
-}
-
 static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
                              const char **param_charp)
 {
   switch(info) {
-  case CURLINFO_EFFECTIVE_URL:
-    return effective_url(data, param_charp);
+  case CURLINFO_EFFECTIVE_URL: {
+    const char *s = Curl_bufref_ptr(&data->state.url);
+    *param_charp = s ? s : "";
+  }
+    break;
   case CURLINFO_EFFECTIVE_METHOD: {
-    const char *m = CURL_EASY_STR(data, STRING_CUSTOMREQUEST);
+    const char *m = data->set.str[STRING_CUSTOMREQUEST];
     if(!m) {
       if(data->set.opt_no_body)
         m = "HEAD";
@@ -160,7 +127,7 @@ static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
     *param_charp = data->info.contenttype;
     break;
   case CURLINFO_PRIVATE:
-    *param_charp = (const char *)data->set.private_data;
+    *param_charp = (char *)data->set.private_data;
     break;
   case CURLINFO_FTP_ENTRY_PATH:
     /* Return the entrypath string from the most recent connection.
@@ -190,9 +157,7 @@ static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
     break;
   case CURLINFO_RTSP_SESSION_ID:
 #ifndef CURL_DISABLE_RTSP
-    *param_charp = CURL_EASY_STR(data, STRING_RTSP_SESSION_ID) ?
-      CURL_EASY_STR(data, STRING_RTSP_SESSION_ID) :
-      data->state.session_id;
+    *param_charp = data->set.str[STRING_RTSP_SESSION_ID];
 #else
     *param_charp = NULL;
 #endif
@@ -316,12 +281,7 @@ static CURLcode getinfo_long(struct Curl_easy *data, CURLINFO info,
     *param_longp = data->state.os_errno;
     break;
   case CURLINFO_NUM_CONNECTS:
-#if SIZEOF_LONG < SIZEOF_CURL_OFF_T
-    if(data->info.numconnects > LONG_MAX)
-      *param_longp = LONG_MAX;
-    else
-#endif
-      *param_longp = (long)data->info.numconnects;
+    *param_longp = data->info.numconnects;
     break;
   case CURLINFO_LASTSOCKET:
     sockfd = Curl_getconnectinfo(data, NULL);
@@ -414,7 +374,7 @@ static CURLcode getinfo_long(struct Curl_easy *data, CURLINFO info,
   return CURLE_OK;
 }
 
-#define DOUBLE_SECS(x) ((double)(x) / 1000000)
+#define DOUBLE_SECS(x) (double)(x) / 1000000
 
 static CURLcode getinfo_offt(struct Curl_easy *data, CURLINFO info,
                              curl_off_t *param_offt)
@@ -449,9 +409,6 @@ static CURLcode getinfo_offt(struct Curl_easy *data, CURLINFO info,
   case CURLINFO_FILETIME_T:
     *param_offt = (curl_off_t)data->info.filetime;
     break;
-  case CURLINFO_SIZE_DELIVERED:
-    *param_offt = data->progress.deliver;
-    break;
   case CURLINFO_SIZE_UPLOAD_T:
     *param_offt = data->progress.ul.cur_size;
     break;
@@ -473,31 +430,31 @@ static CURLcode getinfo_offt(struct Curl_easy *data, CURLINFO info,
       data->progress.ul.total_size : -1;
     break;
    case CURLINFO_TOTAL_TIME_T:
-    *param_offt = data->progress.total.spent_us;
+    *param_offt = data->progress.timespent;
     break;
   case CURLINFO_NAMELOOKUP_TIME_T:
-    *param_offt = data->progress.total.nslookup_us;
+    *param_offt = data->progress.t_nslookup;
     break;
   case CURLINFO_CONNECT_TIME_T:
-    *param_offt = data->progress.total.connect_us;
+    *param_offt = data->progress.t_connect;
     break;
   case CURLINFO_APPCONNECT_TIME_T:
-    *param_offt = data->progress.total.appconnect_us;
+    *param_offt = data->progress.t_appconnect;
     break;
   case CURLINFO_PRETRANSFER_TIME_T:
-    *param_offt = data->progress.total.pretransfer_us;
+    *param_offt = data->progress.t_pretransfer;
     break;
   case CURLINFO_POSTTRANSFER_TIME_T:
-    *param_offt = data->progress.total.posttransfer_us;
+    *param_offt = data->progress.t_posttransfer;
     break;
   case CURLINFO_STARTTRANSFER_TIME_T:
-    *param_offt = data->progress.total.starttransfer_us;
+    *param_offt = data->progress.t_starttransfer;
     break;
   case CURLINFO_QUEUE_TIME_T:
-    *param_offt = data->progress.total.queued_us;
+    *param_offt = data->progress.t_postqueue;
     break;
   case CURLINFO_REDIRECT_TIME_T:
-    *param_offt = data->progress.delta.startredirect_us;
+    *param_offt = data->progress.t_redirect;
     break;
   case CURLINFO_RETRY_AFTER:
     *param_offt = data->info.retry_after;
@@ -506,7 +463,8 @@ static CURLcode getinfo_offt(struct Curl_easy *data, CURLINFO info,
     *param_offt = data->id;
     break;
   case CURLINFO_CONN_ID:
-    *param_offt = data->state.last_conn_id;
+    *param_offt = data->conn ?
+      data->conn->connection_id : data->state.recent_conn_id;
     break;
   case CURLINFO_EARLYDATA_SENT_T:
     *param_offt = data->progress.earlydata_sent;
@@ -548,22 +506,22 @@ static CURLcode getinfo_double(struct Curl_easy *data, CURLINFO info,
 #endif
   switch(info) {
   case CURLINFO_TOTAL_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.spent_us);
+    *param_doublep = DOUBLE_SECS(data->progress.timespent);
     break;
   case CURLINFO_NAMELOOKUP_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.nslookup_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_nslookup);
     break;
   case CURLINFO_CONNECT_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.connect_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_connect);
     break;
   case CURLINFO_APPCONNECT_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.appconnect_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_appconnect);
     break;
   case CURLINFO_PRETRANSFER_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.pretransfer_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_pretransfer);
     break;
   case CURLINFO_STARTTRANSFER_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.total.starttransfer_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_starttransfer);
     break;
   case CURLINFO_SIZE_UPLOAD:
     *param_doublep = (double)data->progress.ul.cur_size;
@@ -586,7 +544,7 @@ static CURLcode getinfo_double(struct Curl_easy *data, CURLINFO info,
       (double)data->progress.ul.total_size : -1;
     break;
   case CURLINFO_REDIRECT_TIME:
-    *param_doublep = DOUBLE_SECS(data->progress.delta.startredirect_us);
+    *param_doublep = DOUBLE_SECS(data->progress.t_redirect);
     break;
 
   default:
@@ -619,16 +577,14 @@ static CURLcode getinfo_slist(struct Curl_easy *data, CURLINFO info,
     break;
   case CURLINFO_TLS_SESSION:
   case CURLINFO_TLS_SSL_PTR: {
-    int query = (info == CURLINFO_TLS_SSL_PTR) ?
-      CF_QUERY_SSL_INFO : CF_QUERY_SSL_CTX_INFO;
     struct curl_tlssessioninfo **tsip = (struct curl_tlssessioninfo **)
-      param_slistp;
+                                        param_slistp;
     struct curl_tlssessioninfo *tsi = &data->tsi;
 
     /* we are exposing a pointer to internal memory with unknown
      * lifetime here. */
     *tsip = tsi;
-    if(!Curl_conn_get_ssl_info(data, data->conn, query, tsi)) {
+    if(!Curl_conn_get_ssl_info(data, data->conn, FIRSTSOCKET, tsi)) {
       tsi->backend = Curl_ssl_backend();
       tsi->internals = NULL;
     }

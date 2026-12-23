@@ -30,16 +30,20 @@
 #include "transfer.h"
 #include "curlx/strcopy.h"
 
+/* check rate limits within this many recent milliseconds, at minimum. */
+#define MIN_RATE_LIMIT_PERIOD 3000
+
 #ifndef CURL_DISABLE_PROGRESS_METER
 /* Provide a string that is 7 letters long (plus the zero byte).
 
-   @unittest 1636 */
+   Unit test 1636.
+*/
 UNITTEST void time2str(char *r, size_t rsize, curl_off_t seconds);
 UNITTEST void time2str(char *r, size_t rsize, curl_off_t seconds)
 {
   curl_off_t h;
   if(seconds <= 0) {
-    curlx_strcopy(r, rsize, STRCONST("       "));
+    curlx_strcopy(r, rsize, "       ", 7);
     return;
   }
   h = seconds / 3600;
@@ -72,7 +76,7 @@ UNITTEST void time2str(char *r, size_t rsize, curl_off_t seconds)
         if(y <= 99999)
           curl_msnprintf(r, rsize, "%6" FMT_OFF_T "y", y);
         else
-          curlx_strcopy(r, rsize, STRCONST(">99999y"));
+          curlx_strcopy(r, rsize, ">99999y", 7);
       }
     }
   }
@@ -82,7 +86,8 @@ UNITTEST void time2str(char *r, size_t rsize, curl_off_t seconds)
    but never longer than 6 columns (+ one zero byte).
    Add suffix k, M, G when suitable...
 
-   @unittest 1636 */
+   Unit test 1636
+*/
 UNITTEST char *max6out(curl_off_t bytes, char *max6, size_t mlen);
 UNITTEST char *max6out(curl_off_t bytes, char *max6, size_t mlen)
 {
@@ -91,7 +96,7 @@ UNITTEST char *max6out(curl_off_t bytes, char *max6, size_t mlen)
   if(bytes < 100000)
     curl_msnprintf(max6, mlen, "%6" CURL_FORMAT_CURL_OFF_T, bytes);
   else {
-    static const char unit[] = { 'k', 'M', 'G', 'T', 'P', 'E', 0 };
+    const char unit[] = { 'k', 'M', 'G', 'T', 'P', 'E', 0 };
     int k = 0;
     curl_off_t nbytes;
     curl_off_t rest;
@@ -125,10 +130,8 @@ static void pgrs_speedinit(struct Curl_easy *data)
 }
 
 /*
- * @unittest 1606
+ * @unittest: 1606
  */
-UNITTEST CURLcode pgrs_speedcheck(struct Curl_easy *data,
-                                  const struct curltime *pnow);
 UNITTEST CURLcode pgrs_speedcheck(struct Curl_easy *data,
                                   const struct curltime *pnow)
 {
@@ -149,9 +152,11 @@ UNITTEST CURLcode pgrs_speedcheck(struct Curl_easy *data,
 
         if(howlong >= data->set.low_speed_time * 1000) {
           /* too long */
-          failf(data, "Operation too slow. Less than %" FMT_OFF_T
-                " bytes/sec transferred the last %u seconds",
-                data->set.low_speed_limit, data->set.low_speed_time);
+          failf(data,
+                "Operation too slow. "
+                "Less than %ld bytes/sec transferred the last %ld seconds",
+                data->set.low_speed_limit,
+                data->set.low_speed_time);
           return CURLE_OPERATION_TIMEDOUT;
         }
       }
@@ -163,18 +168,22 @@ UNITTEST CURLcode pgrs_speedcheck(struct Curl_easy *data,
 
   /* since low speed limit is enabled, set the expire timer to make this
      connection's speed get checked again in a second */
-  Curl_expire_set(data, EXPIRE_SPEEDCHECK, 1000, pnow);
+  Curl_expire(data, 1000, EXPIRE_SPEEDCHECK);
 
   return CURLE_OK;
 }
 
 const struct curltime *Curl_pgrs_now(struct Curl_easy *data)
 {
-  curlx_pnow(&data->progress.now);
-  return &data->progress.now;
+  struct curltime *pnow = data->multi ?
+                          &data->multi->now : &data->progress.now;
+  curlx_pnow(pnow);
+  return pnow;
 }
 
-/* New proposed interface, 9th of February 2000:
+/*
+
+   New proposed interface, 9th of February 2000:
 
    pgrsStartNow() - sets start time
    pgrsSetDownloadSize(x) - known expected download size
@@ -183,13 +192,14 @@ const struct curltime *Curl_pgrs_now(struct Curl_easy *data)
    pgrsSetUploadCounter() - amount of data currently uploaded
    pgrsUpdate() - show progress
    pgrsDone() - transfer complete
- */
 
-int Curl_pgrsDone(struct Curl_easy *data, const struct curltime *pnow)
+*/
+
+int Curl_pgrsDone(struct Curl_easy *data)
 {
   int rc;
-  data->progress.delta.lastshow_us = -1;
-  rc = Curl_pgrsUpdateX(data, pnow); /* the final (forced) update */
+  data->progress.lastshow = 0;
+  rc = Curl_pgrsUpdate(data); /* the final (forced) update */
   if(rc)
     return rc;
 
@@ -201,7 +211,6 @@ int Curl_pgrsDone(struct Curl_easy *data, const struct curltime *pnow)
   return 0;
 }
 
-/* @unittest 1606 */
 void Curl_pgrsReset(struct Curl_easy *data)
 {
   Curl_pgrsSetUploadCounter(data, 0);
@@ -209,7 +218,6 @@ void Curl_pgrsReset(struct Curl_easy *data)
   Curl_pgrsSetUploadSize(data, -1);
   Curl_pgrsSetDownloadSize(data, -1);
   data->progress.speeder_c = 0; /* reset speed records */
-  data->progress.deliver = 0;
   pgrs_speedinit(data);
 }
 
@@ -236,33 +244,9 @@ void Curl_pgrsSendPause(struct Curl_easy *data, bool enable)
   }
 }
 
-#ifdef CURLVERBOSE
-static const char * const pgrs_timer_names[] = {
-  "PGRS-NONE",
-  "PGRS-STARTOP",
-  "PGRS-STARTSINGLE",
-  "PGRS-POSTQUEUE",
-  "PGRS-NAMELOOKUP",
-  "PGRS-CONNECT",
-  "PGRS-APPCONNECT",
-  "PGRS-PRETRANSFER",
-  "PGRS-STARTTRANSFER",
-  "PGRS-POSTRANSFER",
-  "PGRS-REDIRECT",
-};
-
-static const char *pgrs_timer_name(timerid timer)
-{
-  if((size_t)timer < CURL_ARRAYSIZE(pgrs_timer_names))
-    return pgrs_timer_names[(size_t)timer];
-  return "?";
-}
-#endif /* CURLVERBOSE */
-
 /*
- * Curl_pgrsTimeWas(). Store the timestamp time at the given label.
  *
- * @unittest 1399
+ * Curl_pgrsTimeWas(). Store the timestamp time at the given label.
  */
 void Curl_pgrsTimeWas(struct Curl_easy *data, timerid timer,
                       struct curltime timestamp)
@@ -276,93 +260,87 @@ void Curl_pgrsTimeWas(struct Curl_easy *data, timerid timer,
     break;
   case TIMER_STARTOP:
     /* This is set at the start of a transfer */
-    data->progress.delta.startop_us =
-      curlx_ptimediff_us(&timestamp, &data->progress.start);
-    data->progress.delta.startqueue_us = data->progress.delta.startop_us;
+    data->progress.t_startop = timestamp;
+    data->progress.t_startqueue = timestamp;
+    data->progress.t_postqueue = 0;
     break;
   case TIMER_STARTSINGLE:
     /* This is set at the start of each single transfer */
-    data->progress.delta.startsingle_us =
-      curlx_ptimediff_us(&timestamp, &data->progress.start);
-    data->progress.startransfer_added = FALSE;
+    data->progress.t_startsingle = timestamp;
+    data->progress.is_t_startransfer_set = FALSE;
     break;
   case TIMER_POSTQUEUE:
     /* Queue time is accumulative from all involved redirects */
-    data->progress.total.queued_us +=
-      curlx_ptimediff_us(&timestamp, &data->progress.start) -
-      data->progress.delta.startqueue_us;
+    data->progress.t_postqueue +=
+      curlx_ptimediff_us(&timestamp, &data->progress.t_startqueue);
+    break;
+  case TIMER_STARTACCEPT:
+    data->progress.t_acceptdata = timestamp;
     break;
   case TIMER_NAMELOOKUP:
-    delta = &data->progress.total.nslookup_us;
+    delta = &data->progress.t_nslookup;
     break;
   case TIMER_CONNECT:
-    delta = &data->progress.total.connect_us;
+    delta = &data->progress.t_connect;
     break;
   case TIMER_APPCONNECT:
-    delta = &data->progress.total.appconnect_us;
+    delta = &data->progress.t_appconnect;
     break;
   case TIMER_PRETRANSFER:
-    delta = &data->progress.total.pretransfer_us;
+    delta = &data->progress.t_pretransfer;
     break;
   case TIMER_STARTTRANSFER:
+    delta = &data->progress.t_starttransfer;
     /* prevent updating t_starttransfer unless:
-     *   1. this is the first time we are setting t_starttransfer
-     *   2. a redirect has occurred since the last time t_starttransfer was set
+     *   1) this is the first time we are setting t_starttransfer
+     *   2) a redirect has occurred since the last time t_starttransfer was set
      * This prevents repeated invocations of the function from incorrectly
      * changing the t_starttransfer time.
      */
-    if(data->progress.startransfer_added) {
-      CURL_TRC_M(data, "[%s] ignored", pgrs_timer_name(timer));
+    if(data->progress.is_t_startransfer_set) {
       return;
     }
-    data->progress.startransfer_added = TRUE;
-    delta = &data->progress.total.starttransfer_us;
-    break;
+    else {
+      data->progress.is_t_startransfer_set = TRUE;
+      break;
+    }
   case TIMER_POSTRANSFER:
-    delta = &data->progress.total.posttransfer_us;
+    delta = &data->progress.t_posttransfer;
     break;
   case TIMER_REDIRECT:
-    data->progress.delta.startredirect_us =
-      curlx_ptimediff_us(&timestamp, &data->progress.start);
-    /* transfer starts queueing again */
-    data->progress.delta.startqueue_us =
-      data->progress.delta.startredirect_us;
+    data->progress.t_redirect = curlx_ptimediff_us(&timestamp,
+                                                   &data->progress.start);
+    data->progress.t_startqueue = timestamp;
     break;
   }
   if(delta) {
-    timediff_t us = curlx_ptimediff_us(&timestamp, &data->progress.start) -
-                    data->progress.delta.startsingle_us;
+    timediff_t us = curlx_ptimediff_us(&timestamp,
+                                       &data->progress.t_startsingle);
     if(us < 1)
       us = 1; /* make sure at least one microsecond passed */
     *delta += us;
-    CURL_TRC_M(data, "[%s] added %" FMT_TIMEDIFF_T "us",
-               pgrs_timer_name(timer), us);
   }
-  else
-    CURL_TRC_M(data, "[%s] set", pgrs_timer_name(timer));
 }
 
 /*
+ *
  * Curl_pgrsTime(). Store the current time at the given label. This fetches a
  * fresh "now" and returns it.
+ *
+ * @unittest: 1399
  */
 void Curl_pgrsTime(struct Curl_easy *data, timerid timer)
 {
   Curl_pgrsTimeWas(data, timer, *Curl_pgrs_now(data));
 }
 
-/* @unittest 1399 */
-void Curl_pgrsStart(struct Curl_easy *data, const struct curltime *pnow)
+void Curl_pgrsStartNow(struct Curl_easy *data)
 {
   struct Progress *p = &data->progress;
 
-  if(!pnow)
-    pnow = Curl_pgrs_now(data);
   p->speeder_c = 0; /* reset the progress meter display */
-  p->start = *pnow;
-  memset(&p->delta, 0, sizeof(p->delta));
-  memset(&p->total, 0, sizeof(p->total));
-  p->startransfer_added = FALSE;
+  p->start = *Curl_pgrs_now(data);
+  p->is_t_startransfer_set = FALSE;
   p->dl.cur_size = 0;
   p->ul.cur_size = 0;
   /* the sizes are unknown at start */
@@ -370,30 +348,11 @@ void Curl_pgrsStart(struct Curl_easy *data, const struct curltime *pnow)
   p->ul_size_known = FALSE;
 }
 
-/* check that the 'delta' amount of bytes are okay to deliver to the
-   application, or return error if not. */
-CURLcode Curl_pgrs_deliver_check(struct Curl_easy *data, size_t delta)
-{
-  if(data->set.max_filesize &&
-     ((curl_off_t)delta > data->set.max_filesize - data->progress.deliver)) {
-    failf(data, "Would have exceeded max file size");
-    return CURLE_FILESIZE_EXCEEDED;
-  }
-  return CURLE_OK;
-}
-
-/* this counts how much data is delivered to the application, which
-   in compressed cases may differ from downloaded amount */
-void Curl_pgrs_deliver_inc(struct Curl_easy *data, size_t delta)
-{
-  data->progress.deliver += delta;
-}
-
 void Curl_pgrs_download_inc(struct Curl_easy *data, size_t delta)
 {
   if(delta) {
     data->progress.dl.cur_size += delta;
-    Curl_rlimit_drain(&data->progress.dl.rlimit, delta, NULL);
+    Curl_rlimit_drain(&data->progress.dl.rlimit, delta, Curl_pgrs_now(data));
   }
 }
 
@@ -401,7 +360,7 @@ void Curl_pgrs_upload_inc(struct Curl_easy *data, size_t delta)
 {
   if(delta) {
     data->progress.ul.cur_size += delta;
-    Curl_rlimit_drain(&data->progress.ul.rlimit, delta, NULL);
+    Curl_rlimit_drain(&data->progress.ul.rlimit, delta, Curl_pgrs_now(data));
   }
 }
 
@@ -462,22 +421,21 @@ static bool progress_calc(struct Curl_easy *data,
 {
   struct Progress * const p = &data->progress;
   int i_next, i_oldest, i_latest;
-  timediff_t duration_us, elapsed_us;
+  timediff_t duration_ms;
   curl_off_t amount;
 
   /* The time spent so far (from the start) in microseconds */
-  elapsed_us = curlx_ptimediff_us(pnow, &p->start);
-  p->total.spent_us = elapsed_us;
-  p->dl.speed = trspeed(p->dl.cur_size, p->total.spent_us);
-  p->ul.speed = trspeed(p->ul.cur_size, p->total.spent_us);
+  p->timespent = curlx_ptimediff_us(pnow, &p->start);
+  p->dl.speed = trspeed(p->dl.cur_size, p->timespent);
+  p->ul.speed = trspeed(p->ul.cur_size, p->timespent);
 
   if(!p->speeder_c) { /* no previous record exists */
     p->speed_amount[0] = p->dl.cur_size + p->ul.cur_size;
-    p->speed_time[0] = elapsed_us;
+    p->speed_time[0] = *pnow;
     p->speeder_c++;
     /* use the overall average at the start */
     p->current_speed = p->ul.speed + p->dl.speed;
-    p->delta.lastshow_us = elapsed_us;
+    p->lastshow = pnow->tv_sec;
     return TRUE;
   }
   /* We have at least one record now. Where to put the next and
@@ -487,11 +445,11 @@ static bool progress_calc(struct Curl_easy *data,
 
   /* Make a new record only when some time has passed.
    * Too frequent calls otherwise ruin the history. */
-  if((elapsed_us - p->speed_time[i_latest]) >= (1000 * 1000)) {
+  if(curlx_ptimediff_ms(pnow, &p->speed_time[i_latest]) >= 1000) {
     p->speeder_c++;
     i_latest = i_next;
     p->speed_amount[i_latest] = p->dl.cur_size + p->ul.cur_size;
-    p->speed_time[i_latest] = elapsed_us;
+    p->speed_time[i_latest] = *pnow;
   }
   else if(data->req.done) {
     /* When a transfer is done, and we did not have a current speed
@@ -500,7 +458,7 @@ static bool progress_calc(struct Curl_easy *data,
      * reported speed since it no longer measures a full second. */
     if(!p->current_speed) {
       p->speed_amount[i_latest] = p->dl.cur_size + p->ul.cur_size;
-      p->speed_time[i_latest] = elapsed_us;
+      p->speed_time[i_latest] = *pnow;
     }
   }
   else {
@@ -514,24 +472,26 @@ static bool progress_calc(struct Curl_easy *data,
   /* How much we transferred between oldest and current records */
   amount = p->speed_amount[i_latest] - p->speed_amount[i_oldest];
   /* How long this took */
-  duration_us = p->speed_time[i_latest] - p->speed_time[i_oldest];
-  if(duration_us <= 0)
-    duration_us = 1;
+  duration_ms = curlx_ptimediff_ms(&p->speed_time[i_latest],
+                                   &p->speed_time[i_oldest]);
+  if(duration_ms <= 0)
+    duration_ms = 1;
 
-  if(amount > (CURL_OFF_T_MAX / 1000000)) {
+  if(amount > (CURL_OFF_T_MAX / 1000)) {
     /* the 'amount' value is bigger than would fit in 64 bits if
-       multiplied with 1000000, so we use the double math for this */
+       multiplied with 1000, so we use the double math for this */
     p->current_speed =
-      (curl_off_t)(((double)amount * 1000000.0) / (double)duration_us);
+      (curl_off_t)(((double)amount * 1000.0) / (double)duration_ms);
   }
   else {
-    p->current_speed = amount * 1000000 / duration_us;
+    /* the 'amount' value is small enough to fit within 32 bits even
+       when multiplied with 1000 */
+    p->current_speed = amount * 1000 / duration_ms;
   }
 
-  if((p->delta.lastshow_us >= 0) && !data->req.done &&
-     ((elapsed_us - p->delta.lastshow_us) < (1000 * 1000)))
+  if((p->lastshow == pnow->tv_sec) && !data->req.done)
     return FALSE;
-  p->delta.lastshow_us = elapsed_us;
+  p->lastshow = pnow->tv_sec;
   return TRUE;
 }
 
@@ -576,7 +536,7 @@ static void progress_meter(struct Curl_easy *data)
   char time_left[8];
   char time_total[8];
   char time_spent[8];
-  curl_off_t cur_secs = (curl_off_t)p->total.spent_us / 1000000;
+  curl_off_t cur_secs = (curl_off_t)p->timespent / 1000000; /* seconds */
 
   if(!p->headers_out) {
     if(data->state.resume_from) {
@@ -649,7 +609,8 @@ static void progress_meter(struct Curl_easy *data)
   /* we flush the output stream to make it appear as soon as possible */
   fflush(data->set.err);
 }
-#else /* CURL_DISABLE_PROGRESS_METER */
+#else
+ /* progress bar disabled */
 #define progress_meter(x) Curl_nop_stmt
 #endif
 
@@ -660,19 +621,18 @@ static void progress_meter(struct Curl_easy *data)
 static CURLcode pgrsupdate(struct Curl_easy *data, bool showprogress)
 {
   if(!data->progress.hide) {
-    int rc;
     if(data->set.fxferinfo) {
+      int result;
       /* There is a callback set, call that */
-      struct Curl_mapi_guard guard;
-      CURL_CBAPI_START(&guard, data, easy_fxferinfo);
-      rc = data->set.fxferinfo(data->set.progress_client,
-                               data->progress.dl.total_size,
-                               data->progress.dl.cur_size,
-                               data->progress.ul.total_size,
-                               data->progress.ul.cur_size);
-      CURL_CBAPI_END(&guard);
-      if(rc != CURL_PROGRESSFUNC_CONTINUE) {
-        if(rc) {
+      Curl_set_in_callback(data, TRUE);
+      result = data->set.fxferinfo(data->set.progress_client,
+                                   data->progress.dl.total_size,
+                                   data->progress.dl.cur_size,
+                                   data->progress.ul.total_size,
+                                   data->progress.ul.cur_size);
+      Curl_set_in_callback(data, FALSE);
+      if(result != CURL_PROGRESSFUNC_CONTINUE) {
+        if(result) {
           failf(data, "Callback aborted");
           return CURLE_ABORTED_BY_CALLBACK;
         }
@@ -680,17 +640,17 @@ static CURLcode pgrsupdate(struct Curl_easy *data, bool showprogress)
       }
     }
     else if(data->set.fprogress) {
+      int result;
       /* The older deprecated callback is set, call that */
-      struct Curl_mapi_guard guard;
-      CURL_CBAPI_START(&guard, data, easy_fprogress);
-      rc = data->set.fprogress(data->set.progress_client,
-                               (double)data->progress.dl.total_size,
-                               (double)data->progress.dl.cur_size,
-                               (double)data->progress.ul.total_size,
-                               (double)data->progress.ul.cur_size);
-      CURL_CBAPI_END(&guard);
-      if(rc != CURL_PROGRESSFUNC_CONTINUE) {
-        if(rc) {
+      Curl_set_in_callback(data, TRUE);
+      result = data->set.fprogress(data->set.progress_client,
+                                   (double)data->progress.dl.total_size,
+                                   (double)data->progress.dl.cur_size,
+                                   (double)data->progress.ul.total_size,
+                                   (double)data->progress.ul.cur_size);
+      Curl_set_in_callback(data, FALSE);
+      if(result != CURL_PROGRESSFUNC_CONTINUE) {
+        if(result) {
           failf(data, "Callback aborted");
           return CURLE_ABORTED_BY_CALLBACK;
         }
@@ -717,26 +677,14 @@ CURLcode Curl_pgrsUpdate(struct Curl_easy *data)
   return pgrs_update(data, Curl_pgrs_now(data));
 }
 
-CURLcode Curl_pgrsUpdateX(struct Curl_easy *data,
-                          const struct curltime *pnow)
-{
-  return pgrs_update(data, pnow);
-}
-
-CURLcode Curl_pgrsCheckX(struct Curl_easy *data,
-                         const struct curltime *pnow)
+CURLcode Curl_pgrsCheck(struct Curl_easy *data)
 {
   CURLcode result;
 
-  result = pgrs_update(data, pnow);
+  result = pgrs_update(data, Curl_pgrs_now(data));
   if(!result && !data->req.done)
-    result = pgrs_speedcheck(data, pnow);
+    result = pgrs_speedcheck(data, Curl_pgrs_now(data));
   return result;
-}
-
-CURLcode Curl_pgrsCheck(struct Curl_easy *data)
-{
-  return Curl_pgrsCheckX(data, Curl_pgrs_now(data));
 }
 
 /*
@@ -745,29 +693,4 @@ CURLcode Curl_pgrsCheck(struct Curl_easy *data)
 void Curl_pgrsUpdate_nometer(struct Curl_easy *data)
 {
   (void)progress_calc(data, Curl_pgrs_now(data));
-}
-
-void Curl_pgrsCompleted(struct Curl_easy *data)
-{
-  struct Progress * const p = &data->progress;
-  p->total.spent_us = curlx_ptimediff_us(Curl_pgrs_now(data), &p->start);
-}
-
-timediff_t Curl_pgrs_since_ms(struct Curl_easy *data,
-                              const struct curltime *pnow,
-                              timerid timer)
-{
-  if(!pnow)
-    pnow = Curl_pgrs_now(data);
-  switch(timer) {
-  case TIMER_STARTOP:
-    return (curlx_ptimediff_us(pnow, &data->progress.start) -
-            data->progress.delta.startop_us) / 1000;
-  case TIMER_STARTSINGLE:
-    return (curlx_ptimediff_us(pnow, &data->progress.start) -
-            data->progress.delta.startsingle_us) / 1000;
-  default:
-    DEBUGASSERT(0);
-    return 0;
-  }
 }

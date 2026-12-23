@@ -41,18 +41,16 @@ void r_freeaddrinfo(struct addrinfo *cahead)
 }
 
 struct context {
-  struct ares_addrinfo *addr;
-  int status;
+  struct ares_addrinfo *result;
 };
 
 static void async_addrinfo_cb(void *userp, int status, int timeouts,
-                              struct ares_addrinfo *addr)
+                              struct ares_addrinfo *result)
 {
   struct context *ctx = (struct context *)userp;
   (void)timeouts;
-  ctx->status = status;
   if(ARES_SUCCESS == status) {
-    ctx->addr = addr;
+    ctx->result = result;
   }
 }
 
@@ -66,11 +64,11 @@ static struct addrinfo *mk_getaddrinfo(const struct ares_addrinfo *aihead)
   const char *name = aihead->name;
 
   /* traverse the addrinfo list */
-  for(ai = aihead->nodes; ai; ai = ai->ai_next) {
+  for(ai = aihead->nodes; ai != NULL; ai = ai->ai_next) {
     size_t ss_size;
     size_t namelen = name ? strlen(name) + 1 : 0;
-    /* ignore elements with unsupported address family,
-       settle family-specific sockaddr structure size. */
+    /* ignore elements with unsupported address family, */
+    /* settle family-specific sockaddr structure size.  */
     if(ai->ai_family == AF_INET)
       ss_size = sizeof(struct sockaddr_in);
     else if(ai->ai_family == AF_INET6)
@@ -92,8 +90,8 @@ static struct addrinfo *mk_getaddrinfo(const struct ares_addrinfo *aihead)
       return NULL;
     }
 
-    /* copy each structure member individually, member ordering,
-       size, or padding might be different for each platform. */
+    /* copy each structure member individually, member ordering, */
+    /* size, or padding might be different for each platform.    */
 
     ca->ai_flags     = ai->ai_flags;
     ca->ai_family    = ai->ai_family;
@@ -129,10 +127,14 @@ static struct addrinfo *mk_getaddrinfo(const struct ares_addrinfo *aihead)
   return cafirst;
 }
 
-/* RETURN VALUE
-   getaddrinfo() returns 0 if it succeeds, or one of the following non-zero
-   error codes:
-   ... */
+/*
+  RETURN VALUE
+
+  getaddrinfo() returns 0 if it succeeds, or one of the following nonzero
+  error codes:
+
+  ...
+*/
 int r_getaddrinfo(const char *node,
                   const char *service,
                   const struct addrinfo *hints,
@@ -182,16 +184,14 @@ int r_getaddrinfo(const char *node,
   /* Wait until no more requests are left to be processed */
   ares_queue_wait_empty(channel, -1);
 
-  if(ctx.addr) {
+  if(ctx.result) {
     /* convert the c-ares version */
-    *res = mk_getaddrinfo(ctx.addr);
+    *res = mk_getaddrinfo(ctx.result);
     /* free the old */
-    ares_freeaddrinfo(ctx.addr);
+    ares_freeaddrinfo(ctx.result);
   }
-  else if((ctx.status == ARES_ENOTFOUND) || (ctx.status == ARES_ENODATA))
-    rc = EAI_NONAME; /* no such name */
   else
-    rc = EAI_AGAIN; /* failed without an authoritative answer */
+    rc = EAI_NONAME; /* got nothing */
 
   /* Cleanup */
   ares_destroy(channel);

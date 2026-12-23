@@ -26,17 +26,13 @@
 #ifdef HAVE_NETINET_IN_H
 #include <netinet/in.h> /* <netinet/tcp.h> may need it */
 #endif
-#ifdef HAVE_SYS_UN_H
-#include <sys/un.h> /* for sockaddr_un */
-#endif
-#ifdef HAVE_NETINET_TCP_H
-#include <netinet/tcp.h> /* for TCP_FASTOPEN_CONNECT, TCP_NODELAY */
+#ifdef HAVE_LINUX_TCP_H
+#include <linux/tcp.h>
+#elif defined(HAVE_NETINET_TCP_H)
+#include <netinet/tcp.h>
 #endif
 #ifdef HAVE_NETINET_UDP_H
 #include <netinet/udp.h>
-#endif
-#ifdef HAVE_NETINET_IP_H
-#include <netinet/ip.h>
 #endif
 #ifdef HAVE_SYS_IOCTL_H
 #include <sys/ioctl.h>
@@ -48,109 +44,37 @@
 #include <arpa/inet.h>
 #endif
 
-#ifdef HAVE_IFADDRS_H
-#include <ifaddrs.h>
-#endif
-#ifdef HAVE_NET_IF_H
-#include <net/if.h>
-#endif
 #ifdef __VMS
 #include <in.h>
 #include <inet.h>
 #endif
 
 #ifdef __DragonFly__
-#include <sys/param.h>  /* for __DragonFly_version */
+/* Required for __DragonFly_version */
+#include <sys/param.h>
 #endif
 
 #include "urldata.h"
+#include "bufq.h"
 #include "curl_trc.h"
 #include "if2ip.h"
 #include "cfilters.h"
 #include "cf-socket.h"
 #include "connect.h"
-#include "curl_addrinfo.h"
 #include "select.h"
 #include "multiif.h"
-#include "curlx/inet_ntop.h"
 #include "curlx/inet_pton.h"
 #include "progress.h"
 #include "conncache.h"
 #include "multihandle.h"
 #include "rand.h"
-#include "sockaddr.h"
-#include "curlx/strdup.h"
+#include "strdup.h"
+#include "system_win32.h"
 #include "curlx/nonblock.h"
-#include "curlx/strcopy.h"
 #include "curlx/version_win32.h"
 #include "curlx/strerr.h"
 #include "curlx/strparse.h"
-#include "curlx/wait.h"
-#ifdef _WIN32
-#include <mstcpip.h> /* for TCP_INITIAL_RTO_PARAMETERS */
-#endif
 
-/* retrieves ip address and port from a sockaddr structure. note it calls
- * curlx_inet_ntop() and returns CURLcode.
- * @unittest 1607
- */
-UNITTEST CURLcode sockaddr2string(struct sockaddr *sa, curl_socklen_t salen,
-                                  char *addr, uint16_t *port);
-UNITTEST CURLcode sockaddr2string(struct sockaddr *sa, curl_socklen_t salen,
-                                  char *addr, uint16_t *port)
-{
-  CURLcode result;
-  struct sockaddr_in *si = NULL;
-#ifdef USE_IPV6
-  struct sockaddr_in6 *si6 = NULL;
-#endif
-#ifdef USE_UNIX_SOCKETS
-  struct sockaddr_un *su = NULL;
-#else
-  (void)salen;
-#endif
-
-  switch(sa->sa_family) {
-  case AF_INET:
-    si = (struct sockaddr_in *)(void *)sa;
-    result = curlx_inet_ntop(sa->sa_family, &si->sin_addr, addr,
-                             MAX_IPADR_LEN);
-    if(!result) {
-      *port = ntohs(si->sin_port);
-      return result;
-    }
-    break;
-#ifdef USE_IPV6
-  case AF_INET6:
-    si6 = (struct sockaddr_in6 *)(void *)sa;
-    result = curlx_inet_ntop(sa->sa_family, &si6->sin6_addr, addr,
-                             MAX_IPADR_LEN);
-    if(!result) {
-      *port = ntohs(si6->sin6_port);
-      return result;
-    }
-    break;
-#endif
-#ifdef USE_UNIX_SOCKETS
-  case AF_UNIX:
-    if(salen > (curl_socklen_t)sizeof(CURL_SA_FAMILY_T)) {
-      su = (struct sockaddr_un *)sa;
-      curl_msnprintf(addr, MAX_IPADR_LEN, "%s", su->sun_path);
-    }
-    else
-      addr[0] = 0; /* socket with no name */
-    *port = 0;
-    return CURLE_OK;
-#endif
-  default:
-    result = CURLE_UNSUPPORTED_PROTOCOL;
-    break;
-  }
-
-  addr[0] = '\0';
-  *port = 0;
-  return result;
-}
 
 static void tcpnodelay(struct Curl_cfilter *cf,
                        struct Curl_easy *data,
@@ -159,9 +83,10 @@ static void tcpnodelay(struct Curl_cfilter *cf,
 #if defined(TCP_NODELAY) && defined(CURL_TCP_NODELAY_SUPPORTED)
   curl_socklen_t onoff = (curl_socklen_t)1;
   int level = IPPROTO_TCP;
-  VERBOSE(char buffer[STRERROR_LEN]);
+  char buffer[STRERROR_LEN];
 
-  if(setsockopt(sockfd, level, TCP_NODELAY, (void *)&onoff, sizeof(onoff)) < 0)
+  if(setsockopt(sockfd, level, TCP_NODELAY,
+                (void *)&onoff, sizeof(onoff)) < 0)
     CURL_TRC_CF(data, cf, "Could not set TCP_NODELAY: %s",
                 curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
 #else
@@ -171,27 +96,41 @@ static void tcpnodelay(struct Curl_cfilter *cf,
 #endif
 }
 
-#if defined(USE_WINSOCK) || defined(TCP_KEEPIDLE) ||               \
-  defined(TCP_KEEPALIVE) || defined(TCP_KEEPALIVE_THRESHOLD) ||    \
-  defined(TCP_KEEPINTVL) || defined(TCP_KEEPALIVE_ABORT_THRESHOLD)
-#if defined(USE_WINSOCK) || \
-  (defined(__sun) && !defined(TCP_KEEPIDLE)) || \
-  (defined(__DragonFly__) && __DragonFly_version < 500702) || \
-  (defined(_WIN32) && !defined(TCP_KEEPIDLE))
-/* Solaris < 11.4, DragonFlyBSD < 500702 and Windows < 10.0.16299
- * use millisecond units. */
-static void alive_unit(int *x)
+#ifdef SO_NOSIGPIPE
+/* The preferred method on macOS (10.2 and later) to prevent SIGPIPEs when
+   sending data to a dead peer (instead of relying on the 4th argument to send
+   being MSG_NOSIGNAL). Possibly also existing and in use on other BSD
+   systems? */
+static void nosigpipe(struct Curl_cfilter *cf,
+                      struct Curl_easy *data,
+                      curl_socket_t sockfd)
 {
-  /* make sure this does not wrap */
-  if(*x < (INT_MAX / 1000))
-    *x *= 1000;
-  else
-    /* this is still almost 25 days */
-    *x = INT_MAX;
+  int onoff = 1;
+  if(setsockopt(sockfd, SOL_SOCKET, SO_NOSIGPIPE,
+                (void *)&onoff, sizeof(onoff)) < 0) {
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
+    char buffer[STRERROR_LEN];
+    CURL_TRC_CF(data, cf, "Could not set SO_NOSIGPIPE: %s",
+                curlx_strerror(SOCKERRNO, buffer, sizeof(buffer)));
+#else
+    (void)cf;
+    (void)data;
+#endif
+  }
 }
 #else
-#define alive_unit(x)
+#define nosigpipe(x, y, z) Curl_nop_stmt
 #endif
+
+#if defined(USE_WINSOCK) || \
+   (defined(__sun) && !defined(TCP_KEEPIDLE)) || \
+   (defined(__DragonFly__) && __DragonFly_version < 500702) || \
+   (defined(_WIN32) && !defined(TCP_KEEPIDLE))
+/* Solaris < 11.4, DragonFlyBSD < 500702 and Windows < 10.0.16299
+ * use millisecond units. */
+#define KEEPALIVE_FACTOR(x) (x *= 1000)
+#else
+#define KEEPALIVE_FACTOR(x)
 #endif
 
 static void tcpkeepalive(struct Curl_cfilter *cf,
@@ -214,15 +153,14 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
                                     VERSION_GREATER_THAN_EQUAL)) {
       CURL_TRC_CF(data, cf, "Set TCP_KEEP* on fd=%" FMT_SOCKET_T, sockfd);
       optval = curlx_sltosi(data->set.tcp_keepidle);
-/* Offered by mingw-w64 12+, MS SDK 6.0A/VS2008+ */
+/* Offered by mingw-w64 v12+. MS SDK 6.0A+. */
 #ifndef TCP_KEEPALIVE
 #define TCP_KEEPALIVE 3
 #endif
-/* Offered by mingw-w64 12+, MS SDK 10.0.15063.0/VS2017 15.1+ */
+/* Offered by mingw-w64 v12+. MS SDK ~10+/~VS2017+. */
 #ifndef TCP_KEEPCNT
 #define TCP_KEEPCNT 16
 #endif
-/* Offered by mingw-w64 12+, MS SDK 10.0.16299.0/VS2017 15.4+ */
 #ifndef TCP_KEEPIDLE
 #define TCP_KEEPIDLE TCP_KEEPALIVE
 #endif
@@ -261,10 +199,10 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
       DWORD dummy;
       vals.onoff = 1;
       optval = curlx_sltosi(data->set.tcp_keepidle);
-      alive_unit(&optval);
+      KEEPALIVE_FACTOR(optval);
       vals.keepalivetime = (u_long)optval;
       optval = curlx_sltosi(data->set.tcp_keepintvl);
-      alive_unit(&optval);
+      KEEPALIVE_FACTOR(optval);
       vals.keepaliveinterval = (u_long)optval;
       if(WSAIoctl(sockfd, SIO_KEEPALIVE_VALS, (LPVOID)&vals, sizeof(vals),
                   NULL, 0, &dummy, NULL, NULL) != 0) {
@@ -275,7 +213,7 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
 #else /* !USE_WINSOCK */
 #ifdef TCP_KEEPIDLE
     optval = curlx_sltosi(data->set.tcp_keepidle);
-    alive_unit(&optval);
+    KEEPALIVE_FACTOR(optval);
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_KEEPIDLE,
                   (void *)&optval, sizeof(optval)) < 0) {
       CURL_TRC_CF(data, cf, "Failed to set TCP_KEEPIDLE on fd "
@@ -284,7 +222,7 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
 #elif defined(TCP_KEEPALIVE)
     /* macOS style */
     optval = curlx_sltosi(data->set.tcp_keepidle);
-    alive_unit(&optval);
+    KEEPALIVE_FACTOR(optval);
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_KEEPALIVE,
                   (void *)&optval, sizeof(optval)) < 0) {
       CURL_TRC_CF(data, cf, "Failed to set TCP_KEEPALIVE on fd "
@@ -293,7 +231,7 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
 #elif defined(TCP_KEEPALIVE_THRESHOLD)
     /* Solaris <11.4 style */
     optval = curlx_sltosi(data->set.tcp_keepidle);
-    alive_unit(&optval);
+    KEEPALIVE_FACTOR(optval);
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_KEEPALIVE_THRESHOLD,
                   (void *)&optval, sizeof(optval)) < 0) {
       CURL_TRC_CF(data, cf, "Failed to set TCP_KEEPALIVE_THRESHOLD on fd "
@@ -302,7 +240,7 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
 #endif
 #ifdef TCP_KEEPINTVL
     optval = curlx_sltosi(data->set.tcp_keepintvl);
-    alive_unit(&optval);
+    KEEPALIVE_FACTOR(optval);
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_KEEPINTVL,
                   (void *)&optval, sizeof(optval)) < 0) {
       CURL_TRC_CF(data, cf, "Failed to set TCP_KEEPINTVL on fd "
@@ -320,16 +258,9 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
      * Note that the consequent probes will not be sent
      * at equal intervals on Solaris, but will be sent
      * using the exponential backoff algorithm. */
-    {
-      int keepcnt = curlx_sltosi(data->set.tcp_keepcnt);
-      int keepintvl = curlx_sltosi(data->set.tcp_keepintvl);
-
-      if(keepcnt > 0 && keepintvl > (INT_MAX / keepcnt))
-        optval = INT_MAX;
-      else
-        optval = keepcnt * keepintvl;
-    }
-    alive_unit(&optval);
+    optval = curlx_sltosi(data->set.tcp_keepcnt) *
+             curlx_sltosi(data->set.tcp_keepintvl);
+    KEEPALIVE_FACTOR(optval);
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_KEEPALIVE_ABORT_THRESHOLD,
                   (void *)&optval, sizeof(optval)) < 0) {
       CURL_TRC_CF(data, cf, "Failed to set TCP_KEEPALIVE_ABORT_THRESHOLD"
@@ -349,94 +280,50 @@ static void tcpkeepalive(struct Curl_cfilter *cf,
 }
 
 /**
- * Assign the addrinfo `ai` to the Curl_sockaddr_ex `addr` with
- * transport determining socktype and protocol.
+ * Assign the address `ai` to the Curl_sockaddr_ex `dest` and
+ * set the transport used.
  */
-CURLcode Curl_socket_addr_from_ai(struct Curl_sockaddr_ex *addr,
-                                  const struct Curl_addrinfo *ai,
-                                  uint8_t transport)
+static CURLcode sock_assign_addr(struct Curl_sockaddr_ex *dest,
+                                 const struct Curl_addrinfo *ai,
+                                 uint8_t transport)
 {
   /*
-   * The Curl_sockaddr_ex structure is libcurl's external API
+   * The Curl_sockaddr_ex structure is basically libcurl's external API
    * curl_sockaddr structure with enough space available to directly hold
    * any protocol-specific address structures. The variable declared here
    * will be used to pass / receive data to/from the fopensocket callback
    * if this has been set, before that, it is initialized from parameters.
    */
-  addr->family = ai->ai_family;
-  addr->socktype = Curl_socktype_for_transport(transport);
-  addr->protocol = Curl_protocol_for_transport(transport);
-  addr->addrlen = (unsigned int)ai->ai_addrlen;
+  dest->family = ai->ai_family;
+  switch(transport) {
+  case TRNSPRT_TCP:
+    dest->socktype = SOCK_STREAM;
+    dest->protocol = IPPROTO_TCP;
+    break;
+  case TRNSPRT_UNIX:
+    dest->socktype = SOCK_STREAM;
+    dest->protocol = IPPROTO_IP;
+    break;
+  default: /* UDP and QUIC */
+    dest->socktype = SOCK_DGRAM;
+    dest->protocol = IPPROTO_UDP;
+    break;
+  }
+  dest->addrlen = (unsigned int)ai->ai_addrlen;
 
-  DEBUGASSERT(addr->addrlen <= sizeof(addr->curl_sa_addrbuf));
-  if(addr->addrlen > sizeof(addr->curl_sa_addrbuf))
+  DEBUGASSERT(dest->addrlen <= sizeof(dest->curl_sa_addrbuf));
+  if(dest->addrlen > sizeof(dest->curl_sa_addrbuf))
     return CURLE_TOO_LARGE;
 
-  memcpy(&addr->curl_sa_addrbuf, ai->ai_addr, addr->addrlen);
+  memcpy(&dest->curl_sa_addrbuf, ai->ai_addr, dest->addrlen);
   return CURLE_OK;
 }
-
-#ifdef USE_SO_NOSIGPIPE
-int Curl_sock_nosigpipe(curl_socket_t sockfd)
-{
-  int onoff = 1;
-  return setsockopt(sockfd, SOL_SOCKET, SO_NOSIGPIPE,
-                    (void *)&onoff, sizeof(onoff));
-}
-#endif /* USE_SO_NOSIGPIPE */
-
-#if defined(USE_IPV6) && defined(HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID)
-static uint32_t get_scope_id(struct Curl_easy *data,
-                             struct sockaddr_in6 *sa6)
-{
-  uint32_t scope_id = 0;
-  if(data->conn->scope_id)
-    return data->conn->scope_id;
-  /* NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Assign) */
-  scope_id = sa6->sin6_scope_id;
-  if(!scope_id && IN6_IS_ADDR_LINKLOCAL(&sa6->sin6_addr)) {
-    /* The resolver did not set scope_id for this link-local address.
-     * Try to determine it from the system's network interfaces.
-     * Without a scope_id, connect() to a link-local address fails
-     * with EINVAL on Linux.
-     * NOTE: On multi-homed hosts with several interfaces having
-     * link-local addresses, this picks the first one found, which
-     * may not be the correct outgoing interface. */
-#if defined(HAVE_GETIFADDRS) && defined(HAVE_NET_IF_H)
-    struct ifaddrs *ifa, *ifa_list;
-    if(getifaddrs(&ifa_list) == 0) {
-      for(ifa = ifa_list; ifa; ifa = ifa->ifa_next) {
-        if(ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET6 &&
-           (ifa->ifa_flags & IFF_UP) &&
-           !(ifa->ifa_flags & IFF_LOOPBACK)) {
-          struct sockaddr_in6 *s6 = (void *)ifa->ifa_addr;
-          if(IN6_IS_ADDR_LINKLOCAL(&s6->sin6_addr) && s6->sin6_scope_id) {
-            scope_id = s6->sin6_scope_id;
-            infof(data,
-                  "determined scope_id=%lu for link-local address "
-                  "from local interface",
-                  (unsigned long)scope_id);
-            break;
-          }
-        }
-      }
-      freeifaddrs(ifa_list);
-    }
-#endif /* HAVE_GETIFADDRS && HAVE_NET_IF_H */
-  }
-  return scope_id;
-}
-#endif
 
 static CURLcode socket_open(struct Curl_easy *data,
                             struct Curl_sockaddr_ex *addr,
                             curl_socket_t *sockfd)
 {
   char errbuf[STRERROR_LEN];
-
-#ifdef SOCK_CLOEXEC
-  addr->socktype |= SOCK_CLOEXEC;
-#endif
 
   DEBUGASSERT(data);
   DEBUGASSERT(data->conn);
@@ -450,27 +337,17 @@ static CURLcode socket_open(struct Curl_easy *data,
      * might have been changed and this 'new' address will actually be used
      * here to connect.
      */
-    struct Curl_mapi_guard guard;
-    CURL_CBAPI_START(&guard, data, easy_fopensocket);
+    Curl_set_in_callback(data, TRUE);
     *sockfd = data->set.fopensocket(data->set.opensocket_client,
                                     CURLSOCKTYPE_IPCXN,
                                     (struct curl_sockaddr *)addr);
-    CURL_CBAPI_END(&guard);
+    Curl_set_in_callback(data, FALSE);
   }
   else {
-    /* opensocket callback not set, so create the socket now */
-#ifdef DEBUGBUILD
-    if((addr->family == AF_INET6) && getenv("CURL_DBG_SOCK_FAIL_IPV6")) {
-      failf(data, "CURL_DBG_SOCK_FAIL_IPV6: failed to open socket");
-      return CURLE_COULDNT_CONNECT;
-    }
-#endif
+    /* opensocket callback not set, so simply create the socket now */
     *sockfd = CURL_SOCKET(addr->family, addr->socktype, addr->protocol);
-    if(*sockfd == CURL_SOCKET_BAD) {
-      data->state.os_errno = SOCKERRNO;
-      if(data->state.os_errno == SOCKENOMEM)
-        return CURLE_OUT_OF_MEMORY;
-    }
+    if((*sockfd == CURL_SOCKET_BAD) && (SOCKERRNO == SOCKENOMEM))
+      return CURLE_OUT_OF_MEMORY;
   }
 
   if(*sockfd == CURL_SOCKET_BAD) {
@@ -480,30 +357,20 @@ static CURLcode socket_open(struct Curl_easy *data,
     return CURLE_COULDNT_CONNECT;
   }
 
-#ifdef USE_SO_NOSIGPIPE
-  if(Curl_sock_nosigpipe(*sockfd) < 0) {
-    failf(data, "setsockopt enable SO_NOSIGPIPE: %s",
-          curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
-    sclose(*sockfd);
-    *sockfd = CURL_SOCKET_BAD;
-    return CURLE_COULDNT_CONNECT;
-  }
-#endif /* USE_SO_NOSIGPIPE */
-
-#if defined(HAVE_FCNTL) && !defined(SOCK_CLOEXEC)
+#ifdef HAVE_FCNTL
   if(fcntl(*sockfd, F_SETFD, FD_CLOEXEC) < 0) {
     failf(data, "fcntl set CLOEXEC: %s",
           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
-    sclose(*sockfd);
+    close(*sockfd);
     *sockfd = CURL_SOCKET_BAD;
     return CURLE_COULDNT_CONNECT;
   }
 #endif
 
 #if defined(USE_IPV6) && defined(HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID)
-  if(addr->family == AF_INET6) {
+  if(data->conn->scope_id && (addr->family == AF_INET6)) {
     struct sockaddr_in6 * const sa6 = (void *)&addr->curl_sa_addr;
-    sa6->sin6_scope_id = get_scope_id(data, sa6);
+    sa6->sin6_scope_id = data->conn->scope_id;
   }
 #endif
   return CURLE_OK;
@@ -531,7 +398,7 @@ CURLcode Curl_socket_open(struct Curl_easy *data,
     /* if the caller does not want info back, use a local temp copy */
     addr = &dummy;
 
-  result = Curl_socket_addr_from_ai(addr, ai, transport);
+  result = sock_assign_addr(addr, ai, transport);
   if(result)
     return result;
 
@@ -541,16 +408,15 @@ CURLcode Curl_socket_open(struct Curl_easy *data,
 static int socket_close(struct Curl_easy *data, struct connectdata *conn,
                         int use_callback, curl_socket_t sock)
 {
-  if(sock == CURL_SOCKET_BAD)
+  if(CURL_SOCKET_BAD == sock)
     return 0;
 
   if(use_callback && conn && conn->fclosesocket) {
-    struct Curl_mapi_guard guard;
     int rc;
     Curl_multi_will_close(data, sock);
-    CURL_CBAPI_START(&guard, data, easy_closesocket);
+    Curl_set_in_callback(data, TRUE);
     rc = conn->fclosesocket(conn->closesocket_client, sock);
-    CURL_CBAPI_END(&guard);
+    Curl_set_in_callback(data, FALSE);
     return rc;
   }
 
@@ -574,6 +440,37 @@ int Curl_socket_close(struct Curl_easy *data, struct connectdata *conn,
   return socket_close(data, conn, FALSE, sock);
 }
 
+#ifdef USE_WINSOCK
+/* When you run a program that uses the Windows Sockets API, you may
+   experience slow performance when you copy data to a TCP server.
+
+   https://learn.microsoft.com/troubleshoot/windows-server/networking/slow-performance-copy-data-tcp-server-sockets-api
+
+   Work-around: Make the Socket Send Buffer Size Larger Than the Program Send
+   Buffer Size
+
+   The problem described in this knowledge-base is applied only to pre-Vista
+   Windows. Following function trying to detect OS version and skips
+   SO_SNDBUF adjustment for Windows Vista and above.
+*/
+
+void Curl_sndbuf_init(curl_socket_t sockfd)
+{
+  int val = CURL_MAX_WRITE_SIZE + 32;
+  int curval = 0;
+  int curlen = sizeof(curval);
+
+  if(Curl_isVistaOrGreater)
+    return;
+
+  if(getsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, (char *)&curval, &curlen) == 0)
+    if(curval > val)
+      return;
+
+  setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, (const char *)&val, sizeof(val));
+}
+#endif /* USE_WINSOCK */
+
 /*
  * Curl_parse_interface()
  *
@@ -591,17 +488,13 @@ int Curl_socket_close(struct Curl_easy *data, struct connectdata *conn,
  * len    [in]     - length of the input string.
  * dev    [in/out] - address where a pointer to newly allocated memory
  *                   holding the interface-or-host will be stored upon
- *                   completion or NULL if the caller is not interested.
+ *                   completion.
  * iface  [in/out] - address where a pointer to newly allocated memory
- *                   holding the interface will be stored upon completion
- *                   or NULL if the caller is not interested.
+ *                   holding the interface will be stored upon completion.
  * host   [in/out] - address where a pointer to newly allocated memory
- *                   holding the host will be stored upon completion
- *                   or NULL if the caller is not interested.
+ *                   holding the host will be stored upon completion.
  *
  * Returns CURLE_OK on success.
- *
- * @unittest 1663
  */
 CURLcode Curl_parse_interface(const char *input,
                               char **dev, char **iface, char **host)
@@ -611,36 +504,27 @@ CURLcode Curl_parse_interface(const char *input,
   static const char if_host_prefix[] = "ifhost!";
   size_t len;
 
+  DEBUGASSERT(dev);
+  DEBUGASSERT(iface);
+  DEBUGASSERT(host);
+
   len = strlen(input);
   if(len > 512)
     return CURLE_BAD_FUNCTION_ARGUMENT;
-
-  if(dev)
-    *dev = NULL;
-  if(iface)
-    *iface = NULL;
-  if(host)
-    *host = NULL;
 
   if(!strncmp(if_prefix, input, strlen(if_prefix))) {
     input += strlen(if_prefix);
     if(!*input)
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    if(iface) {
-      *iface = curlx_memdup0(input, len - strlen(if_prefix));
-      return *iface ? CURLE_OK : CURLE_OUT_OF_MEMORY;
-    }
-    return CURLE_OK;
+    *iface = Curl_memdup0(input, len - strlen(if_prefix));
+    return *iface ? CURLE_OK : CURLE_OUT_OF_MEMORY;
   }
   else if(!strncmp(host_prefix, input, strlen(host_prefix))) {
     input += strlen(host_prefix);
     if(!*input)
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    if(host) {
-      *host = curlx_memdup0(input, len - strlen(host_prefix));
-      return *host ? CURLE_OK : CURLE_OUT_OF_MEMORY;
-    }
-    return CURLE_OK;
+    *host = Curl_memdup0(input, len - strlen(host_prefix));
+    return *host ? CURLE_OK : CURLE_OUT_OF_MEMORY;
   }
   else if(!strncmp(if_host_prefix, input, strlen(if_host_prefix))) {
     const char *host_part;
@@ -649,36 +533,28 @@ CURLcode Curl_parse_interface(const char *input,
     host_part = memchr(input, '!', len);
     if(!host_part || !*(host_part + 1))
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    if(iface) {
-      *iface = curlx_memdup0(input, host_part - input);
-      if(!*iface)
-        return CURLE_OUT_OF_MEMORY;
-    }
+    *iface = Curl_memdup0(input, host_part - input);
+    if(!*iface)
+      return CURLE_OUT_OF_MEMORY;
     ++host_part;
-    if(host) {
-      *host = curlx_memdup0(host_part, len - (host_part - input));
-      if(!*host) {
-        if(iface)
-          curlx_safefree(*iface);
-        return CURLE_OUT_OF_MEMORY;
-      }
+    *host = Curl_memdup0(host_part, len - (host_part - input));
+    if(!*host) {
+      curlx_free(*iface);
+      *iface = NULL;
+      return CURLE_OUT_OF_MEMORY;
     }
     return CURLE_OK;
   }
 
   if(!*input)
     return CURLE_BAD_FUNCTION_ARGUMENT;
-  if(dev) {
-    *dev = curlx_memdup0(input, len);
-    return *dev ? CURLE_OK : CURLE_OUT_OF_MEMORY;
-  }
-  return CURLE_OK;
+  *dev = Curl_memdup0(input, len);
+  return *dev ? CURLE_OK : CURLE_OUT_OF_MEMORY;
 }
 
 #ifndef CURL_DISABLE_BINDLOCAL
 static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
-                          curl_socket_t sockfd, int af, unsigned int scope,
-                          uint8_t transport)
+                          curl_socket_t sockfd, int af, unsigned int scope)
 {
   struct Curl_sockaddr_storage sa;
   struct sockaddr *sock = (struct sockaddr *)&sa;  /* bind to this address */
@@ -687,42 +563,34 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
 #ifdef USE_IPV6
   struct sockaddr_in6 *si6 = (struct sockaddr_in6 *)&sa;
 #endif
+
   struct Curl_dns_entry *h = NULL;
   unsigned short port = data->set.localport; /* use this port number, 0 for
                                                 "random" */
   /* how many port numbers to try to bind to, increasing one at a time */
   int portnum = data->set.localportrange;
-  char *dev_in = NULL, *iface_in = NULL, *host_in = NULL;
-  const char *iface = NULL, *host = NULL;
-  int sockerr;
+  const char *dev = data->set.str[STRING_DEVICE];
+  const char *iface_input = data->set.str[STRING_INTERFACE];
+  const char *host_input = data->set.str[STRING_BINDHOST];
+  const char *iface = iface_input ? iface_input : dev;
+  const char *host = host_input ? host_input : dev;
+  int error;
 #ifdef IP_BIND_ADDRESS_NO_PORT
   int on = 1;
 #endif
-  CURLcode result = CURLE_OK;
-
 #ifndef USE_IPV6
   (void)scope;
 #endif
-  if(conn->interface_opts) {
-    /*************************************************************
-     * Select device to bind socket to
-     *************************************************************/
-    result = Curl_parse_interface(conn->interface_opts,
-                                  &dev_in, &iface_in, &host_in);
-    if(result)
-      goto out;
-    /* This is how we use the values */
-    iface = iface_in ? iface_in : dev_in;
-    host = host_in ? host_in : dev_in;
-  }
 
+  /*************************************************************
+   * Select device to bind socket to
+   *************************************************************/
   if(!iface && !host && !port)
-    goto out;
+    /* no local kind of binding was requested */
+    return CURLE_OK;
+  else if(iface && (strlen(iface) >= 255))
+    return CURLE_BAD_FUNCTION_ARGUMENT;
 
-  if(iface && (strlen(iface) >= 255)) {
-    result = CURLE_BAD_FUNCTION_ARGUMENT;
-    goto out;
-  }
   memset(&sa, 0, sizeof(struct Curl_sockaddr_storage));
 
   if(iface || host) {
@@ -731,31 +599,32 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
     if2ip_result_t if2ip_result = IF2IP_NOT_FOUND;
 
 #ifdef SO_BINDTODEVICE
-    /*
-     * This binds the local socket to a particular interface. This will
-     * force even requests to other local interfaces to go out the external
-     * interface. Only bind to the interface when specified as interface,
-     * not as a hostname or ip address.
-     *
-     * The interface might be a VRF, eg: vrf-blue, which means it cannot be
-     * converted to an IP address and would fail Curl_if2ip. Try to
-     * use it straight away.
-     */
-    if(iface &&
-       setsockopt(sockfd, SOL_SOCKET, SO_BINDTODEVICE,
-                  iface, (curl_socklen_t)strlen(iface) + 1) == 0 &&
-       /* This is often "errno 1, error: Operation not permitted" if you are
-        * not running as root or another suitable privileged user. If it
-        * succeeds it means the parameter was a valid interface and not an IP
-        * address. Return immediately.
-        */
-       !host_in) {
-      infof(data, "socket successfully bound to interface '%s'", iface);
-      result = CURLE_OK;
-      goto out;
+    if(iface) {
+      /*
+       * This binds the local socket to a particular interface. This will
+       * force even requests to other local interfaces to go out the external
+       * interface. Only bind to the interface when specified as interface,
+       * not just as a hostname or ip address.
+       *
+       * The interface might be a VRF, eg: vrf-blue, which means it cannot be
+       * converted to an IP address and would fail Curl_if2ip. Simply try to
+       * use it straight away.
+       */
+      if(setsockopt(sockfd, SOL_SOCKET, SO_BINDTODEVICE,
+                    iface, (curl_socklen_t)strlen(iface) + 1) == 0) {
+        /* This is often "errno 1, error: Operation not permitted" if you are
+         * not running as root or another suitable privileged user. If it
+         * succeeds it means the parameter was a valid interface and not an IP
+         * address. Return immediately.
+         */
+        if(!host_input) {
+          infof(data, "socket successfully bound to interface '%s'", iface);
+          return CURLE_OK;
+        }
+      }
     }
 #endif
-    if(!host_in) {
+    if(!host_input) {
       /* Discover IP from input device, then bind to it */
       if2ip_result = Curl_if2ip(af,
 #ifdef USE_IPV6
@@ -765,31 +634,29 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
     }
     switch(if2ip_result) {
     case IF2IP_NOT_FOUND:
-      if(iface_in && !host_in) {
+      if(iface_input && !host_input) {
         /* Do not fall back to treating it as a hostname */
         char buffer[STRERROR_LEN];
-        data->state.os_errno = sockerr = SOCKERRNO;
+        data->state.os_errno = error = SOCKERRNO;
         failf(data, "Could not bind to interface '%s' with errno %d: %s",
-              iface, sockerr, curlx_strerror(sockerr, buffer, sizeof(buffer)));
-        result = CURLE_INTERFACE_FAILED;
-        goto out;
+              iface, error, curlx_strerror(error, buffer, sizeof(buffer)));
+        return CURLE_INTERFACE_FAILED;
       }
       break;
     case IF2IP_AF_NOT_SUPPORTED:
       /* Signal the caller to try another address family if available */
-      result = CURLE_UNSUPPORTED_PROTOCOL;
-      goto out;
+      return CURLE_UNSUPPORTED_PROTOCOL;
     case IF2IP_FOUND:
       /*
        * We now have the numerical IP address in the 'myhost' buffer
        */
       host = myhost;
-      infof(data, "Local Interface %s is ip %s using address family %d",
+      infof(data, "Local Interface %s is ip %s using address family %i",
             iface, host, af);
       done = 1;
       break;
     }
-    if(!iface_in || host_in) {
+    if(!iface_input || host_input) {
       /*
        * This was not an interface, resolve the name as a hostname
        * or IP number
@@ -798,26 +665,25 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
        * of the connection. The resolve functions should really be changed
        * to take a type parameter instead.
        */
-      uint8_t dns_queries = (af == AF_INET) ?
-                            CURL_DNSQ_A : (CURL_DNSQ_A | CURL_DNSQ_AAAA);
+      int ip_version = (af == AF_INET) ?
+                       CURL_IPRESOLVE_V4 : CURL_IPRESOLVE_WHATEVER;
 #ifdef USE_IPV6
       if(af == AF_INET6)
-        dns_queries = CURL_DNSQ_AAAA;
+        ip_version = CURL_IPRESOLVE_V6;
 #endif
 
-      (void)Curl_resolv_blocking(data, dns_queries, host, 80, transport, &h);
+      (void)Curl_resolv_blocking(data, host, 80, ip_version, &h);
       if(h) {
         int h_af = h->addr->ai_family;
         /* convert the resolved address, sizeof myhost >= INET_ADDRSTRLEN */
         Curl_printable_address(h->addr, myhost, sizeof(myhost));
-        infof(data, "Name '%s' family %d resolved to '%s' family %d",
+        infof(data, "Name '%s' family %i resolved to '%s' family %i",
               host, af, myhost, h_af);
-        Curl_dns_entry_unlink(data, &h); /* this will NULL, potential free h */
+        Curl_resolv_unlink(data, &h); /* this will NULL, potential free h */
         if(af != h_af) {
           /* bad IP version combo, signal the caller to try another address
              family if available */
-          result = CURLE_UNSUPPORTED_PROTOCOL;
-          goto out;
+          return CURLE_UNSUPPORTED_PROTOCOL;
         }
         done = 1;
       }
@@ -839,21 +705,19 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
         if(scope_ptr)
           *(scope_ptr++) = '\0';
 #endif
-        if(curlx_inet_pton(PTON_V6, myhost, &si6->sin6_addr)) {
+        if(curlx_inet_pton(AF_INET6, myhost, &si6->sin6_addr) > 0) {
           si6->sin6_family = AF_INET6;
           si6->sin6_port = htons(port);
 #ifdef HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID
           if(scope_ptr) {
             /* The "myhost" string either comes from Curl_if2ip or from
                Curl_printable_address. The latter returns only numeric scope
-               IDs and the former returns none at all. Making the scope ID,
-               if present, known to be numeric */
+               IDs and the former returns none at all. So the scope ID, if
+               present, is known to be numeric */
             curl_off_t scope_id;
             if(curlx_str_number((const char **)CURL_UNCONST(&scope_ptr),
-                                &scope_id, UINT_MAX)) {
-              result = CURLE_UNSUPPORTED_PROTOCOL;
-              goto out;
-            }
+                                &scope_id, UINT_MAX))
+              return CURLE_UNSUPPORTED_PROTOCOL;
             si6->sin6_scope_id = (unsigned int)scope_id;
           }
 #endif
@@ -863,7 +727,8 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
       else
 #endif
       /* IPv4 address */
-      if((af == AF_INET) && curlx_inet_pton(PTON_V4, myhost, &si4->sin_addr)) {
+      if((af == AF_INET) &&
+         (curlx_inet_pton(AF_INET, myhost, &si4->sin_addr) > 0)) {
         si4->sin_family = AF_INET;
         si4->sin_port = htons(port);
         sizeof_sa = sizeof(struct sockaddr_in);
@@ -876,11 +741,10 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
          generic resolve error. */
       char buffer[STRERROR_LEN];
       data->state.errorbuf = FALSE;
-      data->state.os_errno = sockerr = SOCKERRNO;
+      data->state.os_errno = error = SOCKERRNO;
       failf(data, "Could not bind to '%s' with errno %d: %s", host,
-            sockerr, curlx_strerror(sockerr, buffer, sizeof(buffer)));
-      result = CURLE_INTERFACE_FAILED;
-      goto out;
+            error, curlx_strerror(error, buffer, sizeof(buffer)));
+      return CURLE_INTERFACE_FAILED;
     }
   }
   else {
@@ -907,8 +771,7 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
       /* we succeeded to bind */
       infof(data, "Local port: %hu", port);
       conn->bits.bound = TRUE;
-      result = CURLE_OK;
-      goto out;
+      return CURLE_OK;
     }
 
     if(--portnum > 0) {
@@ -929,30 +792,24 @@ static CURLcode bindlocal(struct Curl_easy *data, struct connectdata *conn,
   }
   {
     char buffer[STRERROR_LEN];
-    data->state.os_errno = sockerr = SOCKERRNO;
+    data->state.os_errno = error = SOCKERRNO;
     failf(data, "bind failed with errno %d: %s",
-          sockerr, curlx_strerror(sockerr, buffer, sizeof(buffer)));
+          error, curlx_strerror(error, buffer, sizeof(buffer)));
   }
 
-  result = CURLE_INTERFACE_FAILED;
-
-out:
-  curlx_free(dev_in);
-  curlx_free(iface_in);
-  curlx_free(host_in);
-  return result;
+  return CURLE_INTERFACE_FAILED;
 }
 #endif
 
 /*
  * verifyconnect() returns TRUE if the connect really has happened.
  */
-static bool verifyconnect(curl_socket_t sockfd, int *psockerr)
+static bool verifyconnect(curl_socket_t sockfd, int *error)
 {
   bool rc = TRUE;
 #ifdef SO_ERROR
-  int sockerr = 0;
-  curl_socklen_t errSize = sizeof(sockerr);
+  int err = 0;
+  curl_socklen_t errSize = sizeof(err);
 
 #ifdef _WIN32
   /*
@@ -965,7 +822,7 @@ static bool verifyconnect(curl_socket_t sockfd, int *psockerr)
    *
    *    "I do not have Rational Quantify, but the hint from his post was
    *    ntdll::NtRemoveIoCompletion(). I would assume the SleepEx (or maybe
-   *    Sleep(0) would be enough?) would release whatever
+   *    just Sleep(0) would be enough?) would release whatever
    *    mutex/critical-section the ntdll call is waiting on.
    *
    *    Someone got to verify this on Win-NT 4.0, 2000."
@@ -973,27 +830,27 @@ static bool verifyconnect(curl_socket_t sockfd, int *psockerr)
   SleepEx(0, FALSE);
 #endif
 
-  if(getsockopt(sockfd, SOL_SOCKET, SO_ERROR, (void *)&sockerr, &errSize))
-    sockerr = SOCKERRNO;
+  if(getsockopt(sockfd, SOL_SOCKET, SO_ERROR, (void *)&err, &errSize))
+    err = SOCKERRNO;
 #if defined(EBADIOCTL) && defined(__minix)
   /* Minix 3.1.x does not support getsockopt on UDP sockets */
-  if(EBADIOCTL == sockerr) {
+  if(EBADIOCTL == err) {
     SET_SOCKERRNO(0);
-    sockerr = 0;
+    err = 0;
   }
 #endif
-  if((sockerr == 0) || (SOCKEISCONN == sockerr))
+  if((err == 0) || (SOCKEISCONN == err))
     /* we are connected, awesome! */
     rc = TRUE;
   else
     /* This was not a successful connect */
     rc = FALSE;
-  if(psockerr)
-    *psockerr = sockerr;
+  if(error)
+    *error = err;
 #else
   (void)sockfd;
-  if(psockerr)
-    *psockerr = SOCKERRNO;
+  if(error)
+    *error = SOCKERRNO;
 #endif
   return rc;
 }
@@ -1002,25 +859,41 @@ static bool verifyconnect(curl_socket_t sockfd, int *psockerr)
  * Determine the curl code for a socket connect() == -1 with errno.
  */
 static CURLcode socket_connect_result(struct Curl_easy *data,
-                                      const char *ipaddress, int sockerr)
+                                      const char *ipaddress, int error)
 {
-  if(sockerr == SOCKEINPROGRESS || SOCK_EAGAIN(sockerr))
+  switch(error) {
+  case SOCKEINPROGRESS:
+  case SOCKEWOULDBLOCK:
+#ifdef EAGAIN
+#if (EAGAIN) != (SOCKEWOULDBLOCK)
+    /* On some platforms EAGAIN and EWOULDBLOCK are the
+     * same value, and on others they are different, hence
+     * the odd #if
+     */
+  case EAGAIN:
+#endif
+#endif
     return CURLE_OK;
 
-  /* unknown error, fallthrough and try another address! */
-  {
-    VERBOSE(char buffer[STRERROR_LEN]);
-    infof(data, "Immediate connect fail for %s: %s", ipaddress,
-          curlx_strerror(sockerr, buffer, sizeof(buffer)));
-    NOVERBOSE((void)ipaddress);
+  default:
+    /* unknown error, fallthrough and try another address! */
+#ifdef CURL_DISABLE_VERBOSE_STRINGS
+    (void)ipaddress;
+#else
+    {
+      char buffer[STRERROR_LEN];
+      infof(data, "Immediate connect fail for %s: %s", ipaddress,
+            curlx_strerror(error, buffer, sizeof(buffer)));
+    }
+#endif
+    data->state.os_errno = error;
+    /* connect failed */
+    return CURLE_COULDNT_CONNECT;
   }
-  data->state.os_errno = sockerr;
-  /* connect failed */
-  return CURLE_COULDNT_CONNECT;
 }
 
 struct cf_socket_ctx {
-  struct Curl_peer *peer;
+  uint8_t transport;
   struct Curl_sockaddr_ex addr;      /* address to connect to */
   curl_socket_t sock;                /* current attempt socket */
   struct ip_quadruple ip;            /* The IP quadruple 2x(addr+port) */
@@ -1031,32 +904,33 @@ struct cf_socket_ctx {
   struct curltime last_sndbuf_query_at;  /* when SO_SNDBUF last queried */
   ULONG sndbuf_size;                     /* the last set SO_SNDBUF size */
 #endif
-  int sockerr;                       /* socket error of last failure or 0 */
+  int error;                         /* errno of last failure or 0 */
 #ifdef DEBUGBUILD
-  int connect_wait_ms;               /* ms to wait after 1st connect() */
   int wblock_percent;                /* percent of writes doing EAGAIN */
   int wpartial_percent;              /* percent of bytes written in send */
   int rblock_percent;                /* percent of reads doing EAGAIN */
   size_t recv_max;                   /* max enforced read size */
 #endif
-  uint8_t transport;
   BIT(got_first_byte);               /* if first byte was received */
   BIT(listening);                    /* socket is listening */
   BIT(accepted);                     /* socket was accepted, not connected */
   BIT(sock_connected);               /* socket is "connected", e.g. in UDP */
-  BIT(stats_reported);
+  BIT(active);
 };
 
 static CURLcode cf_socket_ctx_init(struct cf_socket_ctx *ctx,
-                                   struct Curl_peer *peer,
-                                   struct Curl_sockaddr_ex *addr,
+                                   const struct Curl_addrinfo *ai,
                                    uint8_t transport)
 {
+  CURLcode result;
+
   memset(ctx, 0, sizeof(*ctx));
-  Curl_peer_link(&ctx->peer, peer);
   ctx->sock = CURL_SOCKET_BAD;
   ctx->transport = transport;
-  ctx->addr = *addr;
+
+  result = sock_assign_addr(&ctx->addr, ai, transport);
+  if(result)
+    return result;
 
 #ifdef DEBUGBUILD
   {
@@ -1084,24 +958,28 @@ static CURLcode cf_socket_ctx_init(struct cf_socket_ctx *ctx,
       if(!curlx_str_number(&p, &l, CURL_OFF_T_MAX))
         ctx->recv_max = (size_t)l;
     }
-    p = getenv("CURL_DBG_SOCK_CONNECT_WAIT_MS");
-    if(p) {
-      curl_off_t l;
-      if(!curlx_str_number(&p, &l, INT_MAX))
-        ctx->connect_wait_ms = (int)l;
-    }
   }
 #endif
 
-  return CURLE_OK;
+  return result;
 }
 
-static void cf_socket_ctx_free(struct cf_socket_ctx *ctx)
+static void cf_socket_close(struct Curl_cfilter *cf, struct Curl_easy *data)
 {
-  if(ctx) {
-    Curl_peer_unlink(&ctx->peer);
-    curlx_free(ctx);
+  struct cf_socket_ctx *ctx = cf->ctx;
+
+  if(ctx && CURL_SOCKET_BAD != ctx->sock) {
+    CURL_TRC_CF(data, cf, "cf_socket_close, fd=%" FMT_SOCKET_T, ctx->sock);
+    if(ctx->sock == cf->conn->sock[cf->sockindex])
+      cf->conn->sock[cf->sockindex] = CURL_SOCKET_BAD;
+    socket_close(data, cf->conn, !ctx->accepted, ctx->sock);
+    ctx->sock = CURL_SOCKET_BAD;
+    ctx->active = FALSE;
+    memset(&ctx->started_at, 0, sizeof(ctx->started_at));
+    memset(&ctx->connected_at, 0, sizeof(ctx->connected_at));
   }
+
+  cf->connected = FALSE;
 }
 
 static CURLcode cf_socket_shutdown(struct Curl_cfilter *cf,
@@ -1130,16 +1008,10 @@ static void cf_socket_destroy(struct Curl_cfilter *cf, struct Curl_easy *data)
 {
   struct cf_socket_ctx *ctx = cf->ctx;
 
+  cf_socket_close(cf, data);
   CURL_TRC_CF(data, cf, "destroy");
-  if(ctx) {
-    if(ctx->sock != CURL_SOCKET_BAD) {
-      CURL_TRC_CF(data, cf, "cf_socket_close, fd=%" FMT_SOCKET_T, ctx->sock);
-      if(ctx->sock == cf->chain->sock)
-        cf->chain->sock = CURL_SOCKET_BAD;
-      socket_close(data, CF_CONN(cf), !ctx->accepted, ctx->sock);
-    }
-    cf_socket_ctx_free(ctx);
-  }
+  curlx_free(ctx);
+  cf->ctx = NULL;
 }
 
 static void set_local_ip(struct Curl_cfilter *cf,
@@ -1151,23 +1023,23 @@ static void set_local_ip(struct Curl_cfilter *cf,
 
 #ifdef HAVE_GETSOCKNAME
   if((ctx->sock != CURL_SOCKET_BAD) &&
-     !(data->conn->scheme->protocol & CURLPROTO_TFTP)) {
+     !(data->conn->handler->protocol & CURLPROTO_TFTP)) {
     /* TFTP does not connect, so it cannot get the IP like this */
+
+    char buffer[STRERROR_LEN];
     struct Curl_sockaddr_storage ssloc;
     curl_socklen_t slen = sizeof(struct Curl_sockaddr_storage);
 
     memset(&ssloc, 0, sizeof(ssloc));
     if(getsockname(ctx->sock, (struct sockaddr *)&ssloc, &slen)) {
-      VERBOSE(char buffer[STRERROR_LEN]);
-      VERBOSE(int sockerr = SOCKERRNO);
+      int error = SOCKERRNO;
       infof(data, "getsockname() failed with errno %d: %s",
-            sockerr, curlx_strerror(sockerr, buffer, sizeof(buffer)));
+            error, curlx_strerror(error, buffer, sizeof(buffer)));
     }
-    else {
-      CURLcode result = sockaddr2string((struct sockaddr *)&ssloc, slen,
-                                        ctx->ip.local_ip, &ctx->ip.local_port);
-      if(result)
-        infof(data, "ssloc inet_ntop() failed with %d", (int)result);
+    else if(!Curl_addr2string((struct sockaddr *)&ssloc, slen,
+                              ctx->ip.local_ip, &ctx->ip.local_port)) {
+      infof(data, "ssloc inet_ntop() failed with errno %d: %s",
+            errno, curlx_strerror(errno, buffer, sizeof(buffer)));
     }
   }
 #else
@@ -1179,84 +1051,22 @@ static CURLcode set_remote_ip(struct Curl_cfilter *cf,
                               struct Curl_easy *data)
 {
   struct cf_socket_ctx *ctx = cf->ctx;
-  CURLcode result;
 
   /* store remote address and port used in this connection attempt */
   ctx->ip.transport = ctx->transport;
-  result = sockaddr2string(&ctx->addr.curl_sa_addr,
-                           (curl_socklen_t)ctx->addr.addrlen,
-                           ctx->ip.remote_ip, &ctx->ip.remote_port);
-  if(result) {
-    ctx->sockerr = SOCKEAFNOSUPPORT;
+  if(!Curl_addr2string(&ctx->addr.curl_sa_addr,
+                       (curl_socklen_t)ctx->addr.addrlen,
+                       ctx->ip.remote_ip, &ctx->ip.remote_port)) {
+    char buffer[STRERROR_LEN];
+
+    ctx->error = errno;
     /* malformed address or bug in inet_ntop, try next address */
-    failf(data, "curl_sa_addr inet_ntop() failed with %d", (int)result);
+    failf(data, "curl_sa_addr inet_ntop() failed with errno %d: %s",
+          errno, curlx_strerror(errno, buffer, sizeof(buffer)));
     return CURLE_FAILED_INIT;
   }
   return CURLE_OK;
 }
-
-/* to figure out the type of the socket safely, remove the possibly ORed
-   bits before comparing */
-static int cf_socktype(int x)
-{
-#ifdef SOCK_CLOEXEC
-  x &= ~SOCK_CLOEXEC;
-#endif
-#ifdef CURL_USE_SOCK_NONBLOCK
-  x &= ~SOCK_NONBLOCK;
-#endif
-  return x;
-}
-
-#ifdef _WIN32
-/* Offered by mingw-w64 10+, MS SDK 8.0/~VS2012+ */
-#ifndef SIO_TCP_INITIAL_RTO
-#define SIO_TCP_INITIAL_RTO _WSAIOW(IOC_VENDOR, 17)
-#define TCP_INITIAL_RTO_DEFAULT_RTT 0
-
-/* !checksrc! disable TYPEDEFSTRUCT 1 */
-typedef struct _TCP_INITIAL_RTO_PARAMETERS {
-  USHORT Rtt;
-  UCHAR MaxSynRetransmissions;
-} TCP_INITIAL_RTO_PARAMETERS;
-#endif /* SIO_TCP_INITIAL_RTO */
-
-#ifndef TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS
-#define TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS 0xFE /* -2 */
-#endif
-
-static bool targets_localhost(struct cf_socket_ctx *ctx)
-{
-  return (((ctx->addr.family == AF_INET) &&
-           !strcmp(ctx->ip.remote_ip, "127.0.0.1")) ||
-          ((ctx->addr.family == AF_INET6) &&
-           !strcmp(ctx->ip.remote_ip, "::1")));
-}
-
-/* disable TCP SYN retransmissions for localhost connection on Windows to
-   detect problems faster */
-static void tcplocalhost(struct Curl_cfilter *cf,
-                         curl_socket_t sockfd)
-{
-  if(targets_localhost(cf->ctx)) {
-    TCP_INITIAL_RTO_PARAMETERS rto;
-    DWORD bytes = 0;
-    memset(&rto, 0, sizeof(rto));
-    rto.Rtt = TCP_INITIAL_RTO_DEFAULT_RTT;
-    /* Windows 10, version 1709 (10.0.16299) and later versions can set max
-       retransmissions to zero, earlier versions could only set 1 */
-    if(curlx_verify_windows_version(10, 0, 16299, PLATFORM_WINNT,
-                                    VERSION_GREATER_THAN_EQUAL))
-      rto.MaxSynRetransmissions = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS;
-    else
-      rto.MaxSynRetransmissions = 1;
-    (void)WSAIoctl(sockfd, SIO_TCP_INITIAL_RTO, &rto, sizeof(rto),
-                   NULL, 0, &bytes, NULL, NULL);
-  }
-}
-#else
-#define tcplocalhost(x, y)
-#endif /* _WIN32 */
 
 static CURLcode cf_socket_open(struct Curl_cfilter *cf,
                                struct Curl_easy *data)
@@ -1267,18 +1077,19 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
   CURLcode result = CURLE_COULDNT_CONNECT;
   bool is_tcp;
 
+  (void)data;
   DEBUGASSERT(ctx->sock == CURL_SOCKET_BAD);
   ctx->started_at = *Curl_pgrs_now(data);
-#ifdef CURL_USE_SOCK_NONBLOCK
+#ifdef SOCK_NONBLOCK
   /* Do not tuck SOCK_NONBLOCK into socktype when opensocket callback is set
-   * because we would not know how socktype is about to be used in the
+   * because we would not know how socketype is about to be used in the
    * callback, SOCK_NONBLOCK might get factored out before calling socket().
    */
   if(!data->set.fopensocket)
     ctx->addr.socktype |= SOCK_NONBLOCK;
 #endif
   result = socket_open(data, &ctx->addr, &ctx->sock);
-#ifdef CURL_USE_SOCK_NONBLOCK
+#ifdef SOCK_NONBLOCK
   /* Restore the socktype after the socket is created. */
   if(!data->set.fopensocket)
     ctx->addr.socktype &= ~SOCK_NONBLOCK;
@@ -1304,20 +1115,7 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
     (void)setsockopt(ctx->sock, IPPROTO_IPV6, IPV6_V6ONLY,
                      (void *)&on, sizeof(on));
 #endif
-#ifdef HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID
-    {
-      struct sockaddr_in6 *sa6 = (void *)&ctx->addr.curl_sa_addr;
-      if(sa6->sin6_scope_id)
-        infof(data, "  Trying [%s]:%d scope_id=%lu...",
-              ctx->ip.remote_ip, ctx->ip.remote_port,
-              (unsigned long)sa6->sin6_scope_id);
-      else
-#endif
-        infof(data, "  Trying [%s]:%d...",
-              ctx->ip.remote_ip, ctx->ip.remote_port);
-#ifdef HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID
-    }
-#endif
+    infof(data, "  Trying [%s]:%d...", ctx->ip.remote_ip, ctx->ip.remote_port);
   }
   else
 #endif
@@ -1326,29 +1124,28 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
 #ifdef USE_IPV6
   is_tcp = (ctx->addr.family == AF_INET ||
             ctx->addr.family == AF_INET6) &&
-    cf_socktype(ctx->addr.socktype) == SOCK_STREAM;
+           ctx->addr.socktype == SOCK_STREAM;
 #else
   is_tcp = (ctx->addr.family == AF_INET) &&
-    cf_socktype(ctx->addr.socktype) == SOCK_STREAM;
+           ctx->addr.socktype == SOCK_STREAM;
 #endif
-  if(is_tcp) {
-    if(data->set.tcp_nodelay)
-      tcpnodelay(cf, data, ctx->sock);
+  if(is_tcp && data->set.tcp_nodelay)
+    tcpnodelay(cf, data, ctx->sock);
 
-    if(data->set.tcp_keepalive)
-      tcpkeepalive(cf, data, ctx->sock);
+  nosigpipe(cf, data, ctx->sock);
 
-    tcplocalhost(cf, ctx->sock);
-  }
+  Curl_sndbuf_init(ctx->sock);
+
+  if(is_tcp && data->set.tcp_keepalive)
+    tcpkeepalive(cf, data, ctx->sock);
 
   if(data->set.fsockopt) {
     /* activate callback for setting socket options */
-    struct Curl_mapi_guard guard;
-    CURL_CBAPI_START(&guard, data, easy_fsockopt);
+    Curl_set_in_callback(data, TRUE);
     error = data->set.fsockopt(data->set.sockopt_client,
                                ctx->sock,
                                CURLSOCKTYPE_IPCXN);
-    CURL_CBAPI_END(&guard);
+    Curl_set_in_callback(data, FALSE);
 
     if(error == CURL_SOCKOPT_ALREADY_CONNECTED)
       isconnected = TRUE;
@@ -1365,9 +1162,8 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
      || ctx->addr.family == AF_INET6
 #endif
     ) {
-    result = bindlocal(data, CF_CONN(cf), ctx->sock, ctx->addr.family,
-                       Curl_ipv6_scope(&ctx->addr.curl_sa_addr),
-                       ctx->transport);
+    result = bindlocal(data, cf->conn, ctx->sock, ctx->addr.family,
+                       Curl_ipv6_scope(&ctx->addr.curl_sa_addr));
     if(result) {
       if(result == CURLE_UNSUPPORTED_PROTOCOL) {
         /* The address family is not supported on this interface.
@@ -1379,13 +1175,13 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
   }
 #endif
 
-#ifndef CURL_USE_SOCK_NONBLOCK
+#ifndef SOCK_NONBLOCK
   /* Set socket non-blocking, must be a non-blocking socket for
    * a non-blocking connect. */
   error = curlx_nonblock(ctx->sock, TRUE);
   if(error < 0) {
     result = CURLE_UNSUPPORTED_PROTOCOL;
-    ctx->sockerr = SOCKERRNO;
+    ctx->error = SOCKERRNO;
     goto out;
   }
 #else
@@ -1395,33 +1191,26 @@ static CURLcode cf_socket_open(struct Curl_cfilter *cf,
     error = curlx_nonblock(ctx->sock, TRUE);
     if(error < 0) {
       result = CURLE_UNSUPPORTED_PROTOCOL;
-      ctx->sockerr = SOCKERRNO;
+      ctx->error = SOCKERRNO;
       goto out;
     }
   }
 #endif
-  ctx->sock_connected = (cf_socktype(ctx->addr.socktype) != SOCK_DGRAM);
+  ctx->sock_connected = (ctx->addr.socktype != SOCK_DGRAM);
 out:
   if(result) {
     if(ctx->sock != CURL_SOCKET_BAD) {
-      socket_close(data, CF_CONN(cf), TRUE, ctx->sock);
+      socket_close(data, cf->conn, TRUE, ctx->sock);
       ctx->sock = CURL_SOCKET_BAD;
     }
   }
-  else {
-    cf->chain->sock = ctx->sock;
-#ifdef USE_IPV6
-    cf->chain->ipv6 = (ctx->addr.family == AF_INET6);
-#endif
-
-    if(isconnected) {
-      set_local_ip(cf, data);
-      ctx->connected_at = *Curl_pgrs_now(data);
-      cf->connected = TRUE;
-    }
+  else if(isconnected) {
+    set_local_ip(cf, data);
+    ctx->connected_at = *Curl_pgrs_now(data);
+    cf->connected = TRUE;
   }
   CURL_TRC_CF(data, cf, "cf_socket_open() -> %d, fd=%" FMT_SOCKET_T,
-              (int)result, ctx->sock);
+              result, ctx->sock);
   return result;
 }
 
@@ -1441,7 +1230,7 @@ static int do_connect(struct Curl_cfilter *cf, struct Curl_easy *data,
     /* while connectx function is available since macOS 10.11 / iOS 9,
        it did not have the interface declared correctly until
        Xcode 9 / macOS SDK 10.13 */
-    if(__builtin_available(macOS 10.11, iOS 9, tvOS 9, watchOS 2, *)) {
+    if(__builtin_available(macOS 10.11, iOS 9.0, tvOS 9.0, watchOS 2.0, *)) {
       sa_endpoints_t endpoints;
       endpoints.sae_srcif = 0;
       endpoints.sae_srcaddr = NULL;
@@ -1467,7 +1256,7 @@ static int do_connect(struct Curl_cfilter *cf, struct Curl_easy *data,
 
     rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
 #elif defined(MSG_FASTOPEN) /* old Linux */
-    if(Curl_cfchain_is_ssl(cf->chain))
+    if(Curl_conn_is_ssl(cf->conn, cf->sockindex))
       rc = connect(ctx->sock, &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
     else
       rc = 0; /* Do nothing */
@@ -1488,6 +1277,7 @@ static CURLcode cf_tcp_connect(struct Curl_cfilter *cf,
   CURLcode result = CURLE_COULDNT_CONNECT;
   int rc = 0;
 
+  (void)data;
   if(cf->connected) {
     *done = TRUE;
     return CURLE_OK;
@@ -1495,7 +1285,7 @@ static CURLcode cf_tcp_connect(struct Curl_cfilter *cf,
 
   *done = FALSE; /* a negative world view is best */
   if(ctx->sock == CURL_SOCKET_BAD) {
-    int sockerr;
+    int error;
 
     result = cf_socket_open(cf, data);
     if(result)
@@ -1507,20 +1297,13 @@ static CURLcode cf_tcp_connect(struct Curl_cfilter *cf,
     }
 
     /* Connect TCP socket */
-    rc = do_connect(cf, data, (bool)CF_CONN(cf)->bits.tcp_fastopen);
-    sockerr = SOCKERRNO;
+    rc = do_connect(cf, data, cf->conn->bits.tcp_fastopen);
+    error = SOCKERRNO;
     set_local_ip(cf, data);
-    CURL_TRC_CF(data, cf, "local address %s port %d",
+    CURL_TRC_CF(data, cf, "local address %s port %d...",
                 ctx->ip.local_ip, ctx->ip.local_port);
-#ifdef DEBUGBUILD
-    if(ctx->connect_wait_ms > 0) {
-      CURL_TRC_CF(data, cf, "debug connect wait %d ms", ctx->connect_wait_ms);
-      curlx_wait_ms(ctx->connect_wait_ms);
-    }
-#endif
-    if(rc == -1) {
-      ctx->sockerr = sockerr;
-      result = socket_connect_result(data, ctx->ip.remote_ip, sockerr);
+    if(-1 == rc) {
+      result = socket_connect_result(data, ctx->ip.remote_ip, error);
       goto out;
     }
   }
@@ -1539,15 +1322,8 @@ static CURLcode cf_tcp_connect(struct Curl_cfilter *cf,
     CURL_TRC_CF(data, cf, "not connected yet on fd=%" FMT_SOCKET_T, ctx->sock);
     return CURLE_OK;
   }
-  else if(rc == CURL_CSELECT_OUT ||
-#ifdef __APPLE__
-          /* macOS reports select errors when the peer already
-           * sent us data and closed the connection normally. Do
-           * not treat that as error. See #23482 and #23445 */
-          (rc > 0 && (rc & CURL_CSELECT_ERR)) ||
-#endif
-          CF_CONN(cf)->bits.tcp_fastopen) {
-    if(verifyconnect(ctx->sock, &ctx->sockerr)) {
+  else if(rc == CURL_CSELECT_OUT || cf->conn->bits.tcp_fastopen) {
+    if(verifyconnect(ctx->sock, &ctx->error)) {
       /* we are connected with TCP, awesome! */
       ctx->connected_at = *Curl_pgrs_now(data);
       set_local_ip(cf, data);
@@ -1556,34 +1332,32 @@ static CURLcode cf_tcp_connect(struct Curl_cfilter *cf,
       CURL_TRC_CF(data, cf, "connected on fd=%" FMT_SOCKET_T, ctx->sock);
       return CURLE_OK;
     }
-    result = CURLE_COULDNT_CONNECT;
   }
   else if(rc & CURL_CSELECT_ERR) {
-    CURL_TRC_CF(data, cf, "poll/select error on fd=%" FMT_SOCKET_T, ctx->sock);
-    (void)verifyconnect(ctx->sock, &ctx->sockerr);
+    (void)verifyconnect(ctx->sock, &ctx->error);
     result = CURLE_COULDNT_CONNECT;
   }
 
 out:
   if(result) {
-    VERBOSE(char buffer[STRERROR_LEN]);
-    set_local_ip(cf, data);
-    if(ctx->sockerr) {
-      data->state.os_errno = ctx->sockerr;
-      SET_SOCKERRNO(ctx->sockerr);
-      VERBOSE(curlx_strerror(ctx->sockerr, buffer, sizeof(buffer)));
-    }
-    else {
-      VERBOSE(curlx_strcopy(buffer, sizeof(buffer), STRCONST("peer closed")));
+    if(ctx->error) {
+      set_local_ip(cf, data);
+      data->state.os_errno = ctx->error;
+      SET_SOCKERRNO(ctx->error);
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
+      {
+        char buffer[STRERROR_LEN];
+        infof(data, "connect to %s port %u from %s port %d failed: %s",
+              ctx->ip.remote_ip, ctx->ip.remote_port,
+              ctx->ip.local_ip, ctx->ip.local_port,
+              curlx_strerror(ctx->error, buffer, sizeof(buffer)));
+      }
+#endif
     }
     if(ctx->sock != CURL_SOCKET_BAD) {
-      socket_close(data, CF_CONN(cf), TRUE, ctx->sock);
+      socket_close(data, cf->conn, TRUE, ctx->sock);
       ctx->sock = CURL_SOCKET_BAD;
     }
-    infof(data, "connect to %s port %u from %s port %d failed: %s",
-          ctx->ip.remote_ip, ctx->ip.remote_port,
-          ctx->ip.local_ip, ctx->ip.local_port,
-          curlx_strerror(ctx->sockerr, buffer, sizeof(buffer)));
     *done = FALSE;
   }
   return result;
@@ -1611,10 +1385,9 @@ static CURLcode cf_socket_adjust_pollset(struct Curl_cfilter *cf,
       CURL_TRC_CF(data, cf, "adjust_pollset, !connected, POLLOUT fd=%"
                   FMT_SOCKET_T, ctx->sock);
     }
-    else if(cf->chain && cf->chain->parent) {
-      /* still in its own eyeballing filter chain */
+    else if(!ctx->active) {
       result = Curl_pollset_add_in(data, ps, ctx->sock);
-      CURL_TRC_CF(data, cf, "adjust_pollset, sub-chain, POLLIN fd=%"
+      CURL_TRC_CF(data, cf, "adjust_pollset, !active, POLLIN fd=%"
                   FMT_SOCKET_T, ctx->sock);
     }
   }
@@ -1623,7 +1396,7 @@ static CURLcode cf_socket_adjust_pollset(struct Curl_cfilter *cf,
 
 #ifdef USE_WINSOCK
 
-/* Offered by mingw-w64 13+, MS SDK 7.0A/VS2010+ */
+/* Offered by mingw-w64 v13+. MS SDK 7.0A+. */
 #ifndef SIO_IDEAL_SEND_BACKLOG_QUERY
 #define SIO_IDEAL_SEND_BACKLOG_QUERY 0x4004747B
 #endif
@@ -1656,11 +1429,13 @@ static CURLcode cf_socket_send(struct Curl_cfilter *cf, struct Curl_easy *data,
   struct cf_socket_ctx *ctx = cf->ctx;
   curl_socket_t fdsave;
   ssize_t rv;
+  size_t orig_len = len;
   CURLcode result = CURLE_OK;
-  VERBOSE(size_t orig_len = len);
 
   (void)eos;
   *pnwritten = 0;
+  fdsave = cf->conn->sock[cf->sockindex];
+  cf->conn->sock[cf->sockindex] = ctx->sock;
 
 #ifdef DEBUGBUILD
   /* simulate network blocking/partial writes */
@@ -1669,6 +1444,7 @@ static CURLcode cf_socket_send(struct Curl_cfilter *cf, struct Curl_easy *data,
     Curl_rand_bytes(data, FALSE, &c, 1);
     if(c >= ((100 - ctx->wblock_percent) * 256 / 100)) {
       CURL_TRC_CF(data, cf, "send(len=%zu) SIMULATE EWOULDBLOCK", orig_len);
+      cf->conn->sock[cf->sockindex] = fdsave;
       return CURLE_AGAIN;
     }
   }
@@ -1681,14 +1457,11 @@ static CURLcode cf_socket_send(struct Curl_cfilter *cf, struct Curl_easy *data,
   }
 #endif
 
-  fdsave = cf->chain->sock;
-  cf->chain->sock = ctx->sock;
-
 #if defined(MSG_FASTOPEN) && !defined(TCP_FASTOPEN_CONNECT) /* Linux */
-  if(CF_CONN(cf)->bits.tcp_fastopen) {
+  if(cf->conn->bits.tcp_fastopen) {
     rv = sendto(ctx->sock, buf, len, MSG_FASTOPEN,
                 &ctx->addr.curl_sa_addr, ctx->addr.addrlen);
-    CF_CONN(cf)->bits.tcp_fastopen = FALSE;
+    cf->conn->bits.tcp_fastopen = FALSE;
   }
   else
 #endif
@@ -1696,12 +1469,22 @@ static CURLcode cf_socket_send(struct Curl_cfilter *cf, struct Curl_easy *data,
 
   if(!curlx_sztouz(rv, pnwritten)) {
     int sockerr = SOCKERRNO;
-    if(SOCK_EAGAIN(sockerr)
-#ifndef USE_WINSOCK
-       || (sockerr == SOCKEINTR) || (sockerr == SOCKEINPROGRESS)
+
+    if(
+#ifdef USE_WINSOCK
+      /* This is how Windows does it */
+      (SOCKEWOULDBLOCK == sockerr)
+#else
+      /* errno may be EWOULDBLOCK or on some systems EAGAIN when it returned
+         due to its inability to send off data without blocking. We therefore
+         treat both error codes the same here */
+      (SOCKEWOULDBLOCK == sockerr) ||
+      (EAGAIN == sockerr) || (SOCKEINTR == sockerr) ||
+      (SOCKEINPROGRESS == sockerr)
 #endif
       ) {
-      result = CURLE_AGAIN;  /* EWOULDBLOCK */
+      /* this is just a case of EWOULDBLOCK */
+      result = CURLE_AGAIN;
     }
     else {
       char buffer[STRERROR_LEN];
@@ -1718,8 +1501,8 @@ static CURLcode cf_socket_send(struct Curl_cfilter *cf, struct Curl_easy *data,
 #endif
 
   CURL_TRC_CF(data, cf, "send(len=%zu) -> %d, %zu",
-              orig_len, (int)result, *pnwritten);
-  cf->chain->sock = fdsave;
+              orig_len, result, *pnwritten);
+  cf->conn->sock[cf->sockindex] = fdsave;
   return result;
 }
 
@@ -1742,9 +1525,10 @@ static CURLcode cf_socket_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
     }
   }
   if(cf->cft != &Curl_cft_udp && ctx->recv_max && ctx->recv_max < len) {
-    CURL_TRC_CF(data, cf, "recv(len=%zu) SIMULATE max read of %zu bytes",
-                len, ctx->recv_max);
+    size_t orig_len = len;
     len = ctx->recv_max;
+    CURL_TRC_CF(data, cf, "recv(len=%zu) SIMULATE max read of %zu bytes",
+                orig_len, len);
   }
 #endif
 
@@ -1752,12 +1536,21 @@ static CURLcode cf_socket_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
 
   if(!curlx_sztouz(rv, pnread)) {
     int sockerr = SOCKERRNO;
-    if(SOCK_EAGAIN(sockerr)
-#ifndef USE_WINSOCK
-       || (sockerr == SOCKEINTR)
+
+    if(
+#ifdef USE_WINSOCK
+      /* This is how Windows does it */
+      (SOCKEWOULDBLOCK == sockerr)
+#else
+      /* errno may be EWOULDBLOCK or on some systems EAGAIN when it returned
+         due to its inability to send off data without blocking. We therefore
+         treat both error codes the same here */
+      (SOCKEWOULDBLOCK == sockerr) ||
+      (EAGAIN == sockerr) || (SOCKEINTR == sockerr)
 #endif
       ) {
-      result = CURLE_AGAIN;  /* EWOULDBLOCK */
+      /* this is just a case of EWOULDBLOCK */
+      result = CURLE_AGAIN;
     }
     else {
       char buffer[STRERROR_LEN];
@@ -1768,7 +1561,7 @@ static CURLcode cf_socket_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
     }
   }
 
-  CURL_TRC_CF(data, cf, "recv(len=%zu) -> %d, %zu", len, (int)result, *pnread);
+  CURL_TRC_CF(data, cf, "recv(len=%zu) -> %d, %zu", len, result, *pnread);
   if(!result && !ctx->got_first_byte) {
     ctx->first_byte_at = *Curl_pgrs_now(data);
     ctx->got_first_byte = TRUE;
@@ -1780,10 +1573,26 @@ static void cf_socket_update_data(struct Curl_cfilter *cf,
                                   struct Curl_easy *data)
 {
   /* Update the IP info held in the transfer, if we have that. */
-  if(cf->connected && CF_IS_PRIMARY(cf)) {
+  if(cf->connected && (cf->sockindex == FIRSTSOCKET)) {
     struct cf_socket_ctx *ctx = cf->ctx;
     data->info.primary = ctx->ip;
+    /* not sure if this is redundant... */
+    data->info.conn_remote_port = cf->conn->remote_port;
   }
+}
+
+static void cf_socket_active(struct Curl_cfilter *cf, struct Curl_easy *data)
+{
+  struct cf_socket_ctx *ctx = cf->ctx;
+
+  /* use this socket from now on */
+  cf->conn->sock[cf->sockindex] = ctx->sock;
+  set_local_ip(cf, data);
+#ifdef USE_IPV6
+  if(cf->sockindex == FIRSTSOCKET)
+    cf->conn->bits.ipv6 = (ctx->addr.family == AF_INET6);
+#endif
+  ctx->active = TRUE;
 }
 
 static CURLcode cf_socket_cntrl(struct Curl_cfilter *cf,
@@ -1796,32 +1605,15 @@ static CURLcode cf_socket_cntrl(struct Curl_cfilter *cf,
   (void)arg2;
   switch(event) {
   case CF_CTRL_CONN_INFO_UPDATE:
+    cf_socket_active(cf, data);
+    cf_socket_update_data(cf, data);
+    break;
   case CF_CTRL_DATA_SETUP:
     cf_socket_update_data(cf, data);
     break;
   case CF_CTRL_FORGET_SOCKET:
     ctx->sock = CURL_SOCKET_BAD;
     break;
-  case CF_CTRL_REPORT_STATS:
-    if(cf->connected && !ctx->stats_reported) {
-      struct curltime *ts = NULL;
-      switch(ctx->transport) {
-      case TRNSPRT_UDP:
-      case TRNSPRT_QUIC:
-        /* Since UDP connected sockets work different from TCP, we use the
-         * time of the first byte from the peer as the "connect" time. */
-        if(ctx->got_first_byte)
-          ts = &ctx->first_byte_at;
-        break;
-      default:
-        ts = &ctx->connected_at;
-        break;
-      }
-      if(ts) {
-        Curl_pgrsTimeWas(data, TIMER_CONNECT, *ts);
-        ctx->stats_reported = TRUE;
-      }
-    }
   }
   return CURLE_OK;
 }
@@ -1835,7 +1627,7 @@ static bool cf_socket_conn_is_alive(struct Curl_cfilter *cf,
   int r;
 
   *input_pending = FALSE;
-
+  (void)data;
   if(!ctx || ctx->sock == CURL_SOCKET_BAD)
     return FALSE;
 
@@ -1870,6 +1662,10 @@ static CURLcode cf_socket_query(struct Curl_cfilter *cf,
   struct cf_socket_ctx *ctx = cf->ctx;
 
   switch(query) {
+  case CF_QUERY_SOCKET:
+    DEBUGASSERT(pres2);
+    *((curl_socket_t *)pres2) = ctx->sock;
+    return CURLE_OK;
   case CF_QUERY_TRANSPORT:
     DEBUGASSERT(pres1);
     *pres1 = ctx->transport;
@@ -1888,6 +1684,24 @@ static CURLcode cf_socket_query(struct Curl_cfilter *cf,
     else
       *pres1 = -1;
     return CURLE_OK;
+  case CF_QUERY_TIMER_CONNECT: {
+    struct curltime *when = pres2;
+    switch(ctx->transport) {
+    case TRNSPRT_UDP:
+    case TRNSPRT_QUIC:
+      /* Since UDP connected sockets work different from TCP, we use the
+       * time of the first byte from the peer as the "connect" time. */
+      if(ctx->got_first_byte) {
+        *when = ctx->first_byte_at;
+        break;
+      }
+      FALLTHROUGH();
+    default:
+      *when = ctx->connected_at;
+      break;
+    }
+    return CURLE_OK;
+  }
   case CF_QUERY_IP_INFO:
 #ifdef USE_IPV6
     *pres1 = (ctx->addr.family == AF_INET6);
@@ -1895,12 +1709,6 @@ static CURLcode cf_socket_query(struct Curl_cfilter *cf,
     *pres1 = FALSE;
 #endif
     *(struct ip_quadruple *)pres2 = ctx->ip;
-    return CURLE_OK;
-  case CF_QUERY_REALLY_CONNECTED:
-    if(cf->cft != &Curl_cft_udp)
-      *pres1 = cf->connected;
-    else
-      *pres1 = ctx->got_first_byte;
     return CURLE_OK;
   default:
     break;
@@ -1916,6 +1724,7 @@ struct Curl_cftype Curl_cft_tcp = {
   CURL_LOG_LVL_NONE,
   cf_socket_destroy,
   cf_tcp_connect,
+  cf_socket_close,
   cf_socket_shutdown,
   cf_socket_adjust_pollset,
   Curl_cf_def_data_pending,
@@ -1927,25 +1736,20 @@ struct Curl_cftype Curl_cft_tcp = {
   cf_socket_query,
 };
 
-CURLcode Curl_cf_tcp_create(struct Curl_cfchain *chain,
+CURLcode Curl_cf_tcp_create(struct Curl_cfilter **pcf,
                             struct Curl_easy *data,
-                            struct Curl_peer *origin,
-                            struct Curl_peer *peer,
-                            uint8_t transport_peer,
-                            struct Curl_sockaddr_ex *addr,
-                            struct Curl_peer *tunnel_peer,
-                            uint8_t tunnel_transport)
+                            struct connectdata *conn,
+                            const struct Curl_addrinfo *ai,
+                            uint8_t transport)
 {
   struct cf_socket_ctx *ctx = NULL;
   struct Curl_cfilter *cf = NULL;
   CURLcode result;
 
   (void)data;
-  (void)origin;
-  (void)tunnel_peer;
-  (void)tunnel_transport;
-  DEBUGASSERT(transport_peer == TRNSPRT_TCP);
-  if(!addr) {
+  (void)conn;
+  DEBUGASSERT(transport == TRNSPRT_TCP);
+  if(!ai) {
     result = CURLE_BAD_FUNCTION_ARGUMENT;
     goto out;
   }
@@ -1956,18 +1760,17 @@ CURLcode Curl_cf_tcp_create(struct Curl_cfchain *chain,
     goto out;
   }
 
-  result = cf_socket_ctx_init(ctx, peer, addr, transport_peer);
+  result = cf_socket_ctx_init(ctx, ai, transport);
   if(result)
     goto out;
 
-  result = Curl_cf_create(&chain->cf, &Curl_cft_tcp, ctx);
-  if(!result)
-    chain->cf->chain = chain;
+  result = Curl_cf_create(&cf, &Curl_cft_tcp, ctx);
 
 out:
+  *pcf = (!result) ? cf : NULL;
   if(result) {
-    curlx_safefree(cf);
-    cf_socket_ctx_free(ctx);
+    Curl_safefree(cf);
+    Curl_safefree(ctx);
   }
 
   return result;
@@ -2011,47 +1814,6 @@ static void linux_quic_gro(struct cf_socket_ctx *ctx)
 #define linux_quic_gro(x)
 #endif
 
-#if (defined(__linux__) || defined(__APPLE__)) && defined(IP_RECVTOS)
-static void linux_quic_ecn(struct cf_socket_ctx *ctx)
-{
-  unsigned int tos = 1;
-  switch(ctx->addr.family) {
-  case AF_INET:
-    (void)setsockopt(ctx->sock, IPPROTO_IP, IP_RECVTOS, &tos, sizeof(tos));
-    break;
-#ifdef IPV6_RECVTCLASS
-  case AF_INET6:
-    (void)setsockopt(ctx->sock, IPPROTO_IPV6, IPV6_RECVTCLASS,
-                     &tos, sizeof(tos));
-    break;
-#endif
-  }
-}
-#else
-#define linux_quic_ecn(x)
-#endif
-
-#if (defined(__linux__) || defined(__APPLE__)) && defined(IP_DONTFRAG)
-static void linux_ip_dontfrag(struct cf_socket_ctx *ctx)
-{
-  int val = 1;
-
-  switch(ctx->addr.family) {
-  case AF_INET:
-    (void)setsockopt(ctx->sock, IPPROTO_IP, IP_DONTFRAG, &val, sizeof(val));
-    break;
-#ifdef IPV6_DONTFRAG
-  case AF_INET6:
-    (void)setsockopt(ctx->sock, IPPROTO_IPV6, IPV6_DONTFRAG,
-                     &val, sizeof(val));
-    break;
-#endif
-  }
-}
-#else
-#define linux_ip_dontfrag(x)
-#endif
-
 static CURLcode cf_udp_setup_quic(struct Curl_cfilter *cf,
                                   struct Curl_easy *data)
 {
@@ -2065,7 +1827,7 @@ static CURLcode cf_udp_setup_quic(struct Curl_cfilter *cf,
      NOLINTNEXTLINE(clang-analyzer-unix.StdCLibraryFunctions) */
   rc = connect(ctx->sock, &ctx->addr.curl_sa_addr,
                (curl_socklen_t)ctx->addr.addrlen);
-  if(rc == -1) {
+  if(-1 == rc) {
     return socket_connect_result(data, ctx->ip.remote_ip, SOCKERRNO);
   }
   ctx->sock_connected = TRUE;
@@ -2081,9 +1843,7 @@ static CURLcode cf_udp_setup_quic(struct Curl_cfilter *cf,
    * non-blocking socket created by cf_socket_open() to it. Thus, we
    * do not need to call curlx_nonblock() in cf_udp_setup_quic() anymore.
    */
-  linux_quic_ecn(ctx);
   linux_quic_mtu(ctx);
-  linux_ip_dontfrag(ctx);
   linux_quic_gro(ctx);
 
   return CURLE_OK;
@@ -2105,8 +1865,7 @@ static CURLcode cf_udp_connect(struct Curl_cfilter *cf,
   if(ctx->sock == CURL_SOCKET_BAD) {
     result = cf_socket_open(cf, data);
     if(result) {
-      CURL_TRC_CF(data, cf, "cf_udp_connect(), open failed -> %d",
-                  (int)result);
+      CURL_TRC_CF(data, cf, "cf_udp_connect(), open failed -> %d", result);
       goto out;
     }
 
@@ -2131,6 +1890,7 @@ struct Curl_cftype Curl_cft_udp = {
   CURL_LOG_LVL_NONE,
   cf_socket_destroy,
   cf_udp_connect,
+  cf_socket_close,
   cf_socket_shutdown,
   cf_socket_adjust_pollset,
   Curl_cf_def_data_pending,
@@ -2142,41 +1902,36 @@ struct Curl_cftype Curl_cft_udp = {
   cf_socket_query,
 };
 
-CURLcode Curl_cf_udp_create(struct Curl_cfchain *chain,
+CURLcode Curl_cf_udp_create(struct Curl_cfilter **pcf,
                             struct Curl_easy *data,
-                            struct Curl_peer *origin,
-                            struct Curl_peer *peer,
-                            uint8_t transport_peer,
-                            struct Curl_sockaddr_ex *addr,
-                            struct Curl_peer *tunnel_peer,
-                            uint8_t tunnel_transport)
+                            struct connectdata *conn,
+                            const struct Curl_addrinfo *ai,
+                            uint8_t transport)
 {
   struct cf_socket_ctx *ctx = NULL;
   struct Curl_cfilter *cf = NULL;
   CURLcode result;
 
   (void)data;
-  (void)origin;
-  (void)tunnel_peer;
-  (void)tunnel_transport;
-  DEBUGASSERT(transport_peer == TRNSPRT_UDP || transport_peer == TRNSPRT_QUIC);
+  (void)conn;
+  DEBUGASSERT(transport == TRNSPRT_UDP || transport == TRNSPRT_QUIC);
   ctx = curlx_calloc(1, sizeof(*ctx));
   if(!ctx) {
     result = CURLE_OUT_OF_MEMORY;
     goto out;
   }
 
-  result = cf_socket_ctx_init(ctx, peer, addr, transport_peer);
+  result = cf_socket_ctx_init(ctx, ai, transport);
   if(result)
     goto out;
 
   result = Curl_cf_create(&cf, &Curl_cft_udp, ctx);
 
 out:
-  Curl_cfchain_add(chain, cf);
+  *pcf = (!result) ? cf : NULL;
   if(result) {
-    curlx_safefree(cf);
-    cf_socket_ctx_free(ctx);
+    Curl_safefree(cf);
+    Curl_safefree(ctx);
   }
 
   return result;
@@ -2189,6 +1944,7 @@ struct Curl_cftype Curl_cft_unix = {
   CURL_LOG_LVL_NONE,
   cf_socket_destroy,
   cf_tcp_connect,
+  cf_socket_close,
   cf_socket_shutdown,
   cf_socket_adjust_pollset,
   Curl_cf_def_data_pending,
@@ -2200,46 +1956,38 @@ struct Curl_cftype Curl_cft_unix = {
   cf_socket_query,
 };
 
-CURLcode Curl_cf_unix_create(struct Curl_cfchain *chain,
-                            struct Curl_easy *data,
-                            struct Curl_peer *origin,
-                            struct Curl_peer *peer,
-                            uint8_t transport_peer,
-                            struct Curl_sockaddr_ex *addr,
-                            struct Curl_peer *tunnel_peer,
-                            uint8_t tunnel_transport)
+CURLcode Curl_cf_unix_create(struct Curl_cfilter **pcf,
+                             struct Curl_easy *data,
+                             struct connectdata *conn,
+                             const struct Curl_addrinfo *ai,
+                             uint8_t transport)
 {
   struct cf_socket_ctx *ctx = NULL;
   struct Curl_cfilter *cf = NULL;
   CURLcode result;
 
   (void)data;
-  (void)origin;
-  (void)tunnel_peer;
-  (void)tunnel_transport;
-  DEBUGASSERT(transport_peer == TRNSPRT_UNIX);
+  (void)conn;
+  DEBUGASSERT(transport == TRNSPRT_UNIX);
   ctx = curlx_calloc(1, sizeof(*ctx));
   if(!ctx) {
     result = CURLE_OUT_OF_MEMORY;
     goto out;
   }
 
-  result = cf_socket_ctx_init(ctx, peer, addr, transport_peer);
+  result = cf_socket_ctx_init(ctx, ai, transport);
   if(result)
     goto out;
 
   result = Curl_cf_create(&cf, &Curl_cft_unix, ctx);
-  if(result)
-    goto out;
-  Curl_cfchain_add(chain, cf);
-  cf = NULL;
-  ctx = NULL;
 
 out:
-  if(cf)
-    curlx_safefree(cf);
-  if(ctx)
-    cf_socket_ctx_free(ctx);
+  *pcf = (!result) ? cf : NULL;
+  if(result) {
+    Curl_safefree(cf);
+    Curl_safefree(ctx);
+  }
+
   return result;
 }
 
@@ -2256,7 +2004,7 @@ static timediff_t cf_tcp_accept_timeleft(struct Curl_cfilter *cf,
 #endif
 
   /* check if the generic timeout possibly is set shorter */
-  other_ms = Curl_timeleft_ms(data);
+  other_ms = Curl_timeleft_ms(data, FALSE);
   if(other_ms && (other_ms < timeout_ms))
     /* note that this also works fine for when other_ms happens to be negative
        due to it already having elapsed */
@@ -2276,7 +2024,7 @@ static void cf_tcp_set_accepted_remote_ip(struct Curl_cfilter *cf,
 {
   struct cf_socket_ctx *ctx = cf->ctx;
 #ifdef HAVE_GETPEERNAME
-  CURLcode result;
+  char buffer[STRERROR_LEN];
   struct Curl_sockaddr_storage ssrem;
   curl_socklen_t plen;
 
@@ -2285,16 +2033,15 @@ static void cf_tcp_set_accepted_remote_ip(struct Curl_cfilter *cf,
   plen = sizeof(ssrem);
   memset(&ssrem, 0, plen);
   if(getpeername(ctx->sock, (struct sockaddr *)&ssrem, &plen)) {
-    char buffer[STRERROR_LEN];
-    int sockerr = SOCKERRNO;
+    int error = SOCKERRNO;
     failf(data, "getpeername() failed with errno %d: %s",
-          sockerr, curlx_strerror(sockerr, buffer, sizeof(buffer)));
+          error, curlx_strerror(error, buffer, sizeof(buffer)));
     return;
   }
-  result = sockaddr2string((struct sockaddr *)&ssrem, plen,
-                            ctx->ip.remote_ip, &ctx->ip.remote_port);
-  if(result) {
-    failf(data, "ssrem inet_ntop() failed with %d", (int)result);
+  if(!Curl_addr2string((struct sockaddr *)&ssrem, plen,
+                       ctx->ip.remote_ip, &ctx->ip.remote_port)) {
+    failf(data, "ssrem inet_ntop() failed with errno %d: %s",
+          errno, curlx_strerror(errno, buffer, sizeof(buffer)));
     return;
   }
 #else
@@ -2339,7 +2086,7 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
   CURL_TRC_CF(data, cf, "Checking for incoming on fd=%" FMT_SOCKET_T
               " ip=%s:%d", ctx->sock, ctx->ip.local_ip, ctx->ip.local_port);
   socketstate = SOCKET_READABLE(ctx->sock, 0);
-  CURL_TRC_CF(data, cf, "socket_check -> %x", (unsigned int)socketstate);
+  CURL_TRC_CF(data, cf, "socket_check -> %x", socketstate);
   switch(socketstate) {
   case -1: /* error */
     /* let's die here */
@@ -2366,7 +2113,7 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
   s_accepted = CURL_ACCEPT(ctx->sock, (struct sockaddr *)&add, &size);
 #endif
 
-  if(s_accepted == CURL_SOCKET_BAD) {
+  if(CURL_SOCKET_BAD == s_accepted) {
     failf(data, "Error accept()ing server connect: %s",
           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
     return CURLE_FTP_ACCEPT_FAILED;
@@ -2376,14 +2123,14 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
   if(fcntl(s_accepted, F_SETFD, FD_CLOEXEC) < 0) {
     failf(data, "fcntl set CLOEXEC: %s",
           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
-    Curl_socket_close(data, CF_CONN(cf), s_accepted);
+    Curl_socket_close(data, cf->conn, s_accepted);
     return CURLE_FTP_ACCEPT_FAILED;
   }
 #endif /* HAVE_FCNTL */
   if(curlx_nonblock(s_accepted, TRUE) < 0) {
     failf(data, "set socket NONBLOCK: %s",
           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
-    Curl_socket_close(data, CF_CONN(cf), s_accepted);
+    Curl_socket_close(data, cf->conn, s_accepted);
     return CURLE_FTP_ACCEPT_FAILED;
   }
 #endif /* !HAVE_ACCEPT4 */
@@ -2392,12 +2139,13 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
   /* Replace any filter on SECONDARY with one listening on this socket */
   ctx->listening = FALSE;
   ctx->accepted = TRUE;
-  socket_close(data, CF_CONN(cf), TRUE, ctx->sock);
-
+  socket_close(data, cf->conn, TRUE, ctx->sock);
   ctx->sock = s_accepted;
-  cf->chain->sock = ctx->sock;
+
+  cf->conn->sock[cf->sockindex] = ctx->sock;
   cf_tcp_set_accepted_remote_ip(cf, data);
   set_local_ip(cf, data);
+  ctx->active = TRUE;
   ctx->connected_at = *Curl_pgrs_now(data);
   cf->connected = TRUE;
   CURL_TRC_CF(data, cf, "accepted_set(sock=%" FMT_SOCKET_T
@@ -2405,14 +2153,13 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
               ctx->sock, ctx->ip.remote_ip, ctx->ip.remote_port);
 
   if(data->set.fsockopt) {
-    struct Curl_mapi_guard guard;
     int error = 0;
 
     /* activate callback for setting socket options */
-    CURL_CBAPI_START(&guard, data, easy_fsockopt);
+    Curl_set_in_callback(data, true);
     error = data->set.fsockopt(data->set.sockopt_client,
                                ctx->sock, CURLSOCKTYPE_ACCEPT);
-    CURL_CBAPI_END(&guard);
+    Curl_set_in_callback(data, false);
 
     if(error)
       return CURLE_ABORTED_BY_CALLBACK;
@@ -2427,6 +2174,7 @@ struct Curl_cftype Curl_cft_tcp_accept = {
   CURL_LOG_LVL_NONE,
   cf_socket_destroy,
   cf_tcp_accept_connect,
+  cf_socket_close,
   cf_socket_shutdown,
   cf_socket_adjust_pollset,
   Curl_cf_def_data_pending,
@@ -2439,15 +2187,16 @@ struct Curl_cftype Curl_cft_tcp_accept = {
 };
 
 CURLcode Curl_conn_tcp_listen_set(struct Curl_easy *data,
-                                  struct Curl_cfchain *chain,
-                                  curl_socket_t *s)
+                                  struct connectdata *conn,
+                                  int sockindex, curl_socket_t *s)
 {
   CURLcode result;
   struct Curl_cfilter *cf = NULL;
   struct cf_socket_ctx *ctx = NULL;
 
   /* replace any existing */
-  Curl_cfchain_reset(chain, data);
+  Curl_conn_cf_discard_all(data, conn, sockindex);
+  DEBUGASSERT(conn->sock[sockindex] == CURL_SOCKET_BAD);
 
   ctx = curlx_calloc(1, sizeof(*ctx));
   if(!ctx) {
@@ -2461,10 +2210,10 @@ CURLcode Curl_conn_tcp_listen_set(struct Curl_easy *data,
   result = Curl_cf_create(&cf, &Curl_cft_tcp_accept, ctx);
   if(result)
     goto out;
-  Curl_cfchain_add(chain, cf);
+  Curl_conn_cf_add(data, conn, sockindex, cf);
 
   ctx->started_at = *Curl_pgrs_now(data);
-  chain->sock = ctx->sock;
+  conn->sock[sockindex] = ctx->sock;
   set_local_ip(cf, data);
   CURL_TRC_CF(data, cf, "set filter for listen socket fd=%" FMT_SOCKET_T
               " ip=%s:%d", ctx->sock,
@@ -2472,18 +2221,20 @@ CURLcode Curl_conn_tcp_listen_set(struct Curl_easy *data,
 
 out:
   if(result) {
-    curlx_safefree(cf);
-    curlx_safefree(ctx);
+    Curl_safefree(cf);
+    Curl_safefree(ctx);
   }
   return result;
 }
 
-bool Curl_cfchain_is_tcp_listen(struct Curl_cfchain *chain)
+bool Curl_conn_is_tcp_listen(struct Curl_easy *data,
+                             int sockindex)
 {
-  struct Curl_cfilter *cf;
-  for(cf = chain->cf; cf; cf = cf->next) {
+  struct Curl_cfilter *cf = data->conn->cfilter[sockindex];
+  while(cf) {
     if(cf->cft == &Curl_cft_tcp_accept)
       return TRUE;
+    cf = cf->next;
   }
   return FALSE;
 }

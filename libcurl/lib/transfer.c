@@ -51,11 +51,12 @@
 #endif
 
 #ifndef HAVE_SOCKET
-#error "We cannot compile without socket() support"
+#error "We cannot compile without socket() support!"
 #endif
 
 #include "urldata.h"
 
+#include "hostip.h"
 #include "cfilters.h"
 #include "cw-out.h"
 #include "transfer.h"
@@ -67,11 +68,11 @@
 #include "getinfo.h"
 #include "multiif.h"
 #include "connect.h"
+#include "mime.h"
 #include "hsts.h"
 #include "setopt.h"
 #include "headers.h"
 #include "bufref.h"
-#include "rtsp.h"
 
 #if !defined(CURL_DISABLE_HTTP) || !defined(CURL_DISABLE_SMTP) || \
   !defined(CURL_DISABLE_IMAP)
@@ -81,19 +82,18 @@
  *
  * Returns a pointer to the first matching header or NULL if none matched.
  */
-const char *Curl_checkheaders(const struct Curl_easy *data,
-                              const char *thisheader,
-                              const size_t thislen)
+char *Curl_checkheaders(const struct Curl_easy *data,
+                        const char *thisheader,
+                        const size_t thislen)
 {
-  size_t i;
+  struct curl_slist *head;
   DEBUGASSERT(thislen);
   DEBUGASSERT(thisheader[thislen - 1] != ':');
 
-  for(i = 0; i < Curl_frzn_strs_count(data->set.a.headers); ++i) {
-    const char *hd = Curl_frzn_strs_get_str(data->set.a.headers, i);
-    if(hd && curl_strnequal(hd, thisheader, thislen) &&
-       Curl_headersep(hd[thislen]))
-      return hd;
+  for(head = data->set.headers; head; head = head->next) {
+    if(curl_strnequal(head->data, thisheader, thislen) &&
+       Curl_headersep(head->data[thislen]))
+      return head->data;
   }
 
   return NULL;
@@ -104,11 +104,14 @@ static int data_pending(struct Curl_easy *data, bool rcvd_eagain)
 {
   struct connectdata *conn = data->conn;
 
+  if(conn->handler->protocol & PROTO_FAMILY_FTP)
+    return Curl_conn_data_pending(data, SECONDARYSOCKET);
+
   /* in the case of libssh2, we can never be really sure that we have emptied
      its internal buffers so we MUST always try until we get EAGAIN back */
   return (!rcvd_eagain &&
-          conn->scheme->protocol & (CURLPROTO_SCP | CURLPROTO_SFTP)) ||
-         Curl_conn_data_pending(data);
+          conn->handler->protocol & (CURLPROTO_SCP | CURLPROTO_SFTP)) ||
+         Curl_conn_data_pending(data, FIRSTSOCKET);
 }
 
 /*
@@ -124,14 +127,16 @@ bool Curl_meets_timecondition(struct Curl_easy *data, time_t timeofdoc)
   case CURL_TIMECOND_IFMODSINCE:
   default:
     if(timeofdoc <= data->set.timevalue) {
-      infof(data, "The requested document is not new enough");
+      infof(data,
+            "The requested document is not new enough");
       data->info.timecond = TRUE;
       return FALSE;
     }
     break;
   case CURL_TIMECOND_IFUNMODSINCE:
-    if(timeofdoc > data->set.timevalue) {
-      infof(data, "The requested document is not old enough");
+    if(timeofdoc >= data->set.timevalue) {
+      infof(data,
+            "The requested document is not old enough");
       data->info.timecond = TRUE;
       return FALSE;
     }
@@ -141,11 +146,25 @@ bool Curl_meets_timecondition(struct Curl_easy *data, time_t timeofdoc)
   return TRUE;
 }
 
+static CURLcode xfer_recv_shutdown(struct Curl_easy *data, bool *done)
+{
+  if(!data || !data->conn)
+    return CURLE_FAILED_INIT;
+  return Curl_conn_shutdown(data, data->conn->recv_idx, done);
+}
+
 static bool xfer_recv_shutdown_started(struct Curl_easy *data)
 {
   if(!data || !data->conn)
     return FALSE;
-  return CURL_CFCHAIN_IN_SHUTDOWN(&data->conn->chain);
+  return Curl_shutdown_started(data, data->conn->recv_idx);
+}
+
+CURLcode Curl_xfer_send_shutdown(struct Curl_easy *data, bool *done)
+{
+  if(!data || !data->conn)
+    return CURLE_FAILED_INIT;
+  return Curl_conn_shutdown(data, data->conn->send_idx, done);
 }
 
 /**
@@ -181,8 +200,18 @@ static CURLcode xfer_recv_resp(struct Curl_easy *data,
       return result;
   }
 
-  if(*pnread == 0)
+  if(*pnread == 0) {
+    if(data->req.shutdown) {
+      bool done;
+      result = xfer_recv_shutdown(data, &done);
+      if(result)
+        return result;
+      if(!done) {
+        return CURLE_AGAIN;
+      }
+    }
     DEBUGF(infof(data, "sendrecv_dl: we are done"));
+  }
   return CURLE_OK;
 }
 
@@ -199,7 +228,7 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
   char *buf, *xfer_buf;
   size_t blen, xfer_blen;
   int maxloops = 10;
-  bool safe_eos = FALSE;
+  bool is_multiplex = FALSE;
   bool rcvd_eagain = FALSE;
   bool is_eos = FALSE, rate_limited = FALSE;
 
@@ -212,29 +241,25 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
   do {
     size_t bytestoread;
 
-    if(!safe_eos) {
-      /* When the connection handles End-Of-Stream (EOS) safely
-       * AND we either do not do a range request OR we are HTTP
-       * (in HTTP, ranged downloads retrieve the right amount),
-       * we do not have to watch the amount we try to receive.
-       * This changes only in one direction. */
-      safe_eos = Curl_conn_has_safe_eos(conn) &&
-                 (!data->state.use_range ||
-                  (conn->scheme->protocol & PROTO_FAMILY_HTTP));
+    if(!is_multiplex) {
+      /* Multiplexed connection have inherent handling of EOF and we do not
+       * have to carefully restrict the amount we try to read.
+       * Multiplexed changes only in one direction. */
+      is_multiplex = Curl_conn_is_multiplex(conn, FIRSTSOCKET);
     }
 
     buf = xfer_buf;
     bytestoread = xfer_blen;
 
     if(bytestoread && Curl_rlimit_active(&data->progress.dl.rlimit)) {
-      curl_off_t dl_avail = Curl_rlimit_avail(&data->progress.dl.rlimit, NULL);
-#if 0
-      DEBUGF(infof(data, "dl_rlimit, available=%" FMT_OFF_T, dl_avail));
-#endif
-      /* In case of rate limited downloads: if this loop already got data and
-       * less than 16k is left in the limit, break out. We want to stutter a
-       * bit to keep in the limit, but too small receives will cost cpu
-       * unnecessarily. */
+      curl_off_t dl_avail = Curl_rlimit_avail(&data->progress.dl.rlimit,
+                                              Curl_pgrs_now(data));
+      /* DEBUGF(infof(data, "dl_rlimit, available=%" FMT_OFF_T, dl_avail));
+       */
+      /* In case of rate limited downloads: if this loop already got
+       * data and less than 16k is left in the limit, break out.
+       * We want to stutter a bit to keep in the limit, but too small
+       * receives will just cost cpu unnecessarily. */
       if(dl_avail <= 0) {
         rate_limited = TRUE;
         break;
@@ -244,7 +269,7 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
     }
 
     rcvd_eagain = FALSE;
-    result = xfer_recv_resp(data, buf, bytestoread, safe_eos, &blen);
+    result = xfer_recv_resp(data, buf, bytestoread, is_multiplex, &blen);
     if(result) {
       if(result != CURLE_AGAIN)
         goto out; /* real error */
@@ -253,7 +278,7 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
       if(data->req.download_done && data->req.no_body &&
          !data->req.resp_trailer) {
         DEBUGF(infof(data, "EAGAIN, download done, no trailer announced, "
-                     "not waiting for EOS"));
+               "not waiting for EOS"));
         blen = 0;
         /* continue as if we received the EOS */
       }
@@ -279,16 +304,16 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
     /* if we are done, we stop receiving. On multiplexed connections,
      * we should read the EOS. Which may arrive as meta data after
      * the bytes. Not taking it in might lead to RST of streams. */
-    if((!safe_eos && data->req.download_done) || is_eos) {
-      CURL_REQ_CLEAR_RECV(data);
+    if((!is_multiplex && data->req.download_done) || is_eos) {
+      data->req.keepon &= ~KEEP_RECV;
     }
     /* if we stopped receiving, leave the loop */
-    if(!CURL_REQ_WANT_RECV(data))
+    if(!(k->keepon & KEEP_RECV))
       break;
 
   } while(maxloops--);
 
-  if(!is_eos && !rate_limited && CURL_REQ_WANT_RECV(data) &&
+  if(!is_eos && !rate_limited && CURL_WANT_RECV(data) &&
      (!rcvd_eagain || data_pending(data, rcvd_eagain))) {
     /* Did not read until EAGAIN/EOS or there is still data pending
      * in buffers. Mark as read-again via simulated SELECT results. */
@@ -296,8 +321,8 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
     CURL_TRC_M(data, "sendrecv_dl() no EAGAIN/pending data, mark as dirty");
   }
 
-  if(!CURL_REQ_WANT_RECV(data) && CURL_REQ_WANT_SEND(data) &&
-     (conn->bits.close || safe_eos)) {
+  if(((k->keepon & (KEEP_RECV | KEEP_SEND)) == KEEP_SEND) &&
+     (conn->bits.close || is_multiplex)) {
     /* When we have read the entire thing and the close bit is set, the server
        may now close the connection. If there is now any kind of sending going
        on from our side, we need to stop that immediately. */
@@ -308,7 +333,7 @@ static CURLcode sendrecv_dl(struct Curl_easy *data,
 out:
   Curl_multi_xfer_buf_release(data, xfer_buf);
   if(result)
-    DEBUGF(infof(data, "sendrecv_dl() -> %d", (int)result));
+    DEBUGF(infof(data, "sendrecv_dl() -> %d", result));
   return result;
 }
 
@@ -317,7 +342,9 @@ out:
  */
 static CURLcode sendrecv_ul(struct Curl_easy *data)
 {
-  /* We should not get here when the sending is already done. */
+  /* We should not get here when the sending is already done. It
+   * probably means that someone set `data-req.keepon |= KEEP_SEND`
+   * when it should not. */
   DEBUGASSERT(!Curl_req_done_sending(data));
 
   if(!Curl_req_done_sending(data))
@@ -332,17 +359,16 @@ static CURLcode sendrecv_ul(struct Curl_easy *data)
 CURLcode Curl_sendrecv(struct Curl_easy *data)
 {
   struct SingleRequest *k = &data->req;
-  const struct curltime *pnow = NULL;
   CURLcode result = CURLE_OK;
 
   if(Curl_xfer_is_blocked(data)) {
-    result = Curl_conn_do_maintenance(data);
+    result = CURLE_OK;
     goto out;
   }
 
   /* We go ahead and do a read if we have a readable socket or if the stream
      was rewound (in which case we have data in a buffer) */
-  if(CURL_REQ_WANT_RECV(data)) {
+  if(k->keepon & KEEP_RECV) {
     result = sendrecv_dl(data, k);
     if(result || data->req.done)
       goto out;
@@ -355,20 +381,25 @@ CURLcode Curl_sendrecv(struct Curl_easy *data)
       goto out;
   }
 
-  pnow = Curl_pgrs_now(data);
-  if(CURL_REQ_WANT_IO(data)) {
-    if(Curl_timeleft_now_ms(data, pnow) < 0) {
+  result = Curl_pgrsCheck(data);
+  if(result)
+    goto out;
+
+  if(k->keepon) {
+    if(Curl_timeleft_ms(data, FALSE) < 0) {
       if(k->size != -1) {
         failf(data, "Operation timed out after %" FMT_TIMEDIFF_T
               " milliseconds with %" FMT_OFF_T " out of %"
               FMT_OFF_T " bytes received",
-              Curl_pgrs_since_ms(data, NULL, TIMER_STARTSINGLE),
+              curlx_ptimediff_ms(Curl_pgrs_now(data),
+                                 &data->progress.t_startsingle),
               k->bytecount, k->size);
       }
       else {
         failf(data, "Operation timed out after %" FMT_TIMEDIFF_T
               " milliseconds with %" FMT_OFF_T " bytes received",
-              Curl_pgrs_since_ms(data, NULL, TIMER_STARTSINGLE),
+              curlx_ptimediff_ms(Curl_pgrs_now(data),
+                                 &data->progress.t_startsingle),
               k->bytecount);
       }
       result = CURLE_OPERATION_TIMEDOUT;
@@ -377,10 +408,10 @@ CURLcode Curl_sendrecv(struct Curl_easy *data)
   }
   else {
     /*
-     * The transfer has been performed. Make some general checks before
+     * The transfer has been performed. Just make some general checks before
      * returning.
      */
-    if(!data->req.no_body && (k->size != -1) &&
+    if(!(data->req.no_body) && (k->size != -1) &&
        (k->bytecount != k->size) && !k->newurl) {
       failf(data, "transfer closed with %" FMT_OFF_T
             " bytes remaining to read", k->size - k->bytecount);
@@ -390,14 +421,14 @@ CURLcode Curl_sendrecv(struct Curl_easy *data)
   }
 
   /* If there is nothing more to send/recv, the request is done */
-  if(!CURL_REQ_WANT_IO(data))
+  if((k->keepon & (KEEP_RECV | KEEP_SEND)) == 0)
     data->req.done = TRUE;
 
-  result = Curl_pgrsCheckX(data, pnow);
+  result = Curl_pgrsUpdate(data);
 
 out:
   if(result)
-    DEBUGF(infof(data, "Curl_sendrecv() -> %d", (int)result));
+    DEBUGF(infof(data, "Curl_sendrecv() -> %d", result));
   return result;
 }
 
@@ -427,7 +458,7 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
    * By resetting it here, we ensure each new request starts fresh. */
   data->state.retrycount = 0;
 
-  if(!CURL_EASY_STR(data, STRING_SET_URL) && !data->set.uh) {
+  if(!data->set.str[STRING_SET_URL] && !data->set.uh) {
     /* we cannot do anything without URL */
     failf(data, "No URL set");
     return CURLE_URL_MALFORMAT;
@@ -436,22 +467,17 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
   /* CURLOPT_CURLU overrides CURLOPT_URL and the contents of the CURLU handle
      is allowed to be changed by the user between transfers */
   if(data->set.uh) {
-    char *url = NULL;
     CURLUcode uc;
-    uc = curl_url_get(data->set.uh, CURLUPART_URL, &url, 0);
+    curlx_free(data->set.str[STRING_SET_URL]);
+    uc = curl_url_get(data->set.uh,
+                      CURLUPART_URL, &data->set.str[STRING_SET_URL], 0);
     if(uc) {
-      /* clear the pointer to not point to freed memory anymore */
-      Curl_bufref_set(&data->state.url, NULL, 0, NULL);
       failf(data, "No URL set");
       return CURLE_URL_MALFORMAT;
     }
-    result = CURL_EASY_STR_SETN(data, STRING_SET_URL, url);
-    if(result)
-      return result;
   }
 
-  Curl_bufref_set(&data->state.url, CURL_EASY_STR(data, STRING_SET_URL),
-                  0, NULL);
+  Curl_bufref_set(&data->state.url, data->set.str[STRING_SET_URL], 0, NULL);
 
   if(data->set.postfields && data->set.set_resume_from) {
     /* we cannot */
@@ -465,15 +491,9 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
 #endif
   data->state.httpreq = data->set.method;
 
-  /* initial transfer request coming up, forget the initial origin
-   * from a previous perform() on this handle. */
-  Curl_peer_unlink(&data->state.initial_origin);
-  Curl_peer_unlink(&data->state.origin);
   data->state.requests = 0;
-  data->state.still_connecting = FALSE;
   data->state.followlocation = 0; /* reset the location-follow counter */
   data->state.this_is_a_follow = FALSE; /* reset this */
-  data->state.http_ignorecustom = FALSE; /* use custom HTTP method */
   data->state.errorbuf = FALSE; /* no error has occurred */
 #ifndef CURL_DISABLE_HTTP
   Curl_http_neg_init(data, &data->state.http_neg);
@@ -481,16 +501,8 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
   data->state.authproblem = FALSE;
   data->state.authhost.want = data->set.httpauth;
   data->state.authproxy.want = data->set.proxyauth;
-  curlx_safefree(data->info.wouldredirect);
-  curlx_safefree(data->info.effective_url);
+  Curl_safefree(data->info.wouldredirect);
   Curl_data_priority_clear_state(data);
-  if(data->set.http_auto_referer)
-    Curl_bufref_free(&data->state.referer);
-  if(CURL_EASY_STR(data, STRING_SET_REFERER))
-    Curl_bufref_set(&data->state.referer,
-                    CURL_EASY_STR(data, STRING_SET_REFERER), 0, NULL);
-  else
-    Curl_bufref_free(&data->state.referer);
 
   if(data->state.httpreq == HTTPREQ_PUT)
     data->state.infilesize = data->set.filesize;
@@ -504,21 +516,17 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
     data->state.infilesize = 0;
 
   /* If there is a list of cookie files to read, do it now! */
-  result = Curl_cookie_loadfiles(data,
-                                 data->set.cookiesession ?
-                                 COOKIE_NOSESSION : 0);
+  result = Curl_cookie_loadfiles(data);
   if(!result)
     Curl_cookie_run(data); /* activate */
 
   /* If there is a list of host pairs to deal with */
-  if(!result && data->set.a.resolve && !data->state.resolve_loaded)
+  if(!result && data->state.resolve)
     result = Curl_loadhostpairs(data);
 
-#ifndef CURL_DISABLE_HSTS
   if(!result)
     /* If there is a list of hsts files to read */
-    result = Curl_hsts_loadfiles(data, data->set.a.hsts_files);
-#endif
+    result = Curl_hsts_loadfiles(data);
 
   if(!result) {
     /* Allow data->set.use_port to set which port to use. This needs to be
@@ -526,7 +534,7 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
      * different ports! */
     data->state.allow_port = TRUE;
 
-#if defined(HAVE_SIGNAL) && defined(SIGPIPE) && !defined(MSG_NOSIGNAL)
+#if defined(HAVE_SIGNAL) && defined(SIGPIPE) && !defined(HAVE_MSG_NOSIGNAL)
     /*************************************************************
      * Tell signal handler to ignore SIGPIPE
      *************************************************************/
@@ -536,11 +544,7 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
 
     Curl_initinfo(data); /* reset session-specific information "variables" */
     Curl_pgrsResetTransferSizes(data);
-    Curl_pgrsStart(data, NULL);
-    /* Start rate limiting afresh: a handle reused for another transfer
-       must not carry over the time step and tokens of an earlier one */
-    Curl_rlimit_start(&data->progress.dl.rlimit, Curl_pgrs_now(data), -1);
-    Curl_rlimit_start(&data->progress.ul.rlimit, Curl_pgrs_now(data), -1);
+    Curl_pgrsStartNow(data);
 
     /* In case the handle is reused and an authentication method was picked
        in the session we need to make sure we only use the one(s) we now
@@ -550,10 +554,6 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
 
 #ifndef CURL_DISABLE_FTP
     data->state.wildcardmatch = data->set.wildcard_enabled;
-#ifdef DEBUGBUILD
-  if(getenv("CURL_DBG_FTP_WILDCARD"))
-    data->state.wildcardmatch = TRUE;
-#endif
     if(data->state.wildcardmatch) {
       struct WildcardData *wc;
       if(!data->wildcard) {
@@ -565,8 +565,8 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
       if(wc->state < CURLWC_INIT) {
         if(wc->ftpwc)
           wc->dtor(wc->ftpwc);
-        curlx_safefree(wc->pattern);
-        curlx_safefree(wc->path);
+        Curl_safefree(wc->pattern);
+        Curl_safefree(wc->path);
         Curl_wildcard_init(wc); /* init wildcard structures */
       }
     }
@@ -574,13 +574,38 @@ CURLcode Curl_pretransfer(struct Curl_easy *data)
     result = Curl_hsts_loadcb(data, data->hsts);
   }
 
+  /*
+   * Set user-agent. Used for HTTP, but since we can attempt to tunnel
+   * basically anything through an HTTP proxy we cannot limit this based on
+   * protocol.
+   */
+  if(!result && data->set.str[STRING_USERAGENT]) {
+    curlx_free(data->state.aptr.uagent);
+    data->state.aptr.uagent =
+      curl_maprintf("User-Agent: %s\r\n", data->set.str[STRING_USERAGENT]);
+    if(!data->state.aptr.uagent)
+      return CURLE_OUT_OF_MEMORY;
+  }
+
+  if(data->set.str[STRING_USERNAME] ||
+     data->set.str[STRING_PASSWORD])
+    data->state.creds_from = CREDS_OPTION;
+  if(!result)
+    result = Curl_setstropt(&data->state.aptr.user,
+                            data->set.str[STRING_USERNAME]);
+  if(!result)
+    result = Curl_setstropt(&data->state.aptr.passwd,
+                            data->set.str[STRING_PASSWORD]);
+#ifndef CURL_DISABLE_PROXY
+  if(!result)
+    result = Curl_setstropt(&data->state.aptr.proxyuser,
+                            data->set.str[STRING_PROXYUSERNAME]);
+  if(!result)
+    result = Curl_setstropt(&data->state.aptr.proxypasswd,
+                            data->set.str[STRING_PROXYPASSWORD]);
+#endif
+
   data->req.headerbytecount = 0;
-  /* a previous transfer on this handle may have ended with a rewind request
-   * still pending (a follow or auth retry that failed). This is a new
-   * transfer, so drop those readers now instead of letting a later upload
-   * read from them. */
-  data->req.rewind_read = FALSE;
-  Curl_client_reset(data);
   Curl_headers_cleanup(data);
   return result;
 }
@@ -598,16 +623,13 @@ CURLcode Curl_retry_request(struct Curl_easy *data, char **url)
      protocol is HTTP as when uploading over HTTP we will still get a
      response */
   if(data->state.upload &&
-     !(conn->scheme->protocol & (PROTO_FAMILY_HTTP | CURLPROTO_RTSP)))
-    return CURLE_OK;
-
-  if(data->set.never_retry)
+     !(conn->handler->protocol & (PROTO_FAMILY_HTTP | CURLPROTO_RTSP)))
     return CURLE_OK;
 
   if(conn->bits.reuse &&
      (data->req.bytecount + data->req.headerbytecount == 0) &&
      ((!data->req.no_body && !data->req.done) ||
-      (conn->scheme->protocol & PROTO_FAMILY_HTTP))
+      (conn->handler->protocol & PROTO_FAMILY_HTTP))
 #ifndef CURL_DISABLE_RTSP
      && (data->set.rtspreq != RTSPREQ_RECEIVE)
 #endif
@@ -620,14 +642,15 @@ CURLcode Curl_retry_request(struct Curl_easy *data, char **url)
        done using it before, but that was closed when we wanted to read from
        it again. Bad luck. Retry the same request on a fresh connect! */
     retry = TRUE;
-  else if(data->req.refused_stream &&
+  else if(data->state.refused_stream &&
           (data->req.bytecount + data->req.headerbytecount == 0)) {
     /* This was sent on a refused stream, safe to rerun. A refused stream
-       error can only happen on multiplexed protoccols (HTTP/2+3).
-       While this *should* imply that the server never processed any
-       of the request data, we only act on this when we have
-       not received any response headers or content bytes. */
+       error can typically only happen on HTTP/2 level if the stream is safe
+       to issue again, but the nghttp2 API can deliver the message to other
+       streams as well, which is why this adds the check the data counters
+       too. */
     infof(data, "REFUSED_STREAM, retrying a fresh connect");
+    data->state.refused_stream = FALSE; /* clear again */
     retry = TRUE;
   }
   if(retry) {
@@ -644,11 +667,12 @@ CURLcode Curl_retry_request(struct Curl_easy *data, char **url)
     if(!*url)
       return CURLE_OUT_OF_MEMORY;
 
-    connclose(conn); /* close this connection */
-    conn->bits.retry = TRUE; /* mark this as a connection we are about to
-                                retry. Marking it this way should prevent i.e
-                                HTTP transfers to return error because nothing
-                                has been transferred! */
+    connclose(conn, "retry"); /* close this connection */
+    conn->bits.retry = TRUE; /* mark this as a connection we are about
+                                to retry. Marking it this way should
+                                prevent i.e HTTP transfers to return
+                                error just because nothing has been
+                                transferred! */
     Curl_creader_set_rewind(data, TRUE);
   }
   return CURLE_OK;
@@ -656,63 +680,86 @@ CURLcode Curl_retry_request(struct Curl_easy *data, char **url)
 
 static void xfer_setup(
   struct Curl_easy *data,   /* transfer */
-  bool want_send,
-  bool want_recv,
+  int send_idx,             /* sockindex to send on or -1 */
+  int recv_idx,             /* sockindex to receive on or -1 */
   curl_off_t recv_size      /* how much to receive, -1 if unknown */
   )
 {
   struct SingleRequest *k = &data->req;
   struct connectdata *conn = data->conn;
 
-  DEBUGASSERT(conn);
+  DEBUGASSERT(conn != NULL);
+  /* indexes are in range */
+  DEBUGASSERT((send_idx <= 1) && (send_idx >= -1));
+  DEBUGASSERT((recv_idx <= 1) && (recv_idx >= -1));
   /* if request wants to send, switching off the send direction is wrong */
-  DEBUGASSERT(want_send || !Curl_req_want_send(data));
+  DEBUGASSERT((send_idx >= 0) || !Curl_req_want_send(data));
 
-  conn->bits.want_send = want_send;
-  conn->bits.want_recv = want_recv;
+  conn->send_idx = send_idx;
+  conn->recv_idx = recv_idx;
 
   /* without receiving, there should be not recv_size */
-  DEBUGASSERT(want_recv || (recv_size == -1));
+  DEBUGASSERT((conn->recv_idx >= 0) || (recv_size == -1));
   k->size = recv_size;
-  k->header = !!conn->scheme->run->write_resp_hd;
+  k->header = !!conn->handler->write_resp_hd;
+  /* by default, we do not shutdown at the end of the transfer */
+  k->shutdown = FALSE;
+  k->shutdown_err_ignore = FALSE;
 
-  /* The code sequence below is placed in this function because all necessary
-     input is not always known in do_complete() as this function may be called
-     after that */
+  /* The code sequence below is placed in this function just because all
+     necessary input is not always known in do_complete() as this function may
+     be called after that */
   if(!k->header && (recv_size > 0))
     Curl_pgrsSetDownloadSize(data, recv_size);
 
   /* we want header and/or body, if neither then do not do this! */
-  if(conn->scheme->run->write_resp_hd || !data->req.no_body) {
-    if(want_recv)
-      CURL_REQ_SET_RECV(data);
-    if(want_send)
-      CURL_REQ_SET_SEND(data);
+  if(conn->handler->write_resp_hd || !data->req.no_body) {
+
+    if(conn->recv_idx != -1)
+      k->keepon |= KEEP_RECV;
+
+    if(conn->send_idx != -1)
+      k->keepon |= KEEP_SEND;
   }
-  CURL_TRC_M(data, "xfer_setup: want_recv=%d, want_send=%d",
-             conn->bits.want_recv, conn->bits.want_send);
+
+  CURL_TRC_M(data, "xfer_setup: recv_idx=%d, send_idx=%d",
+             conn->recv_idx, conn->send_idx);
 }
 
 void Curl_xfer_setup_nop(struct Curl_easy *data)
 {
-  xfer_setup(data, FALSE, FALSE, -1);
+  xfer_setup(data, -1, -1, -1);
 }
 
 void Curl_xfer_setup_sendrecv(struct Curl_easy *data,
+                              int sockindex,
                               curl_off_t recv_size)
 {
-  xfer_setup(data, TRUE, TRUE, recv_size);
+  xfer_setup(data, sockindex, sockindex, recv_size);
 }
 
-void Curl_xfer_setup_send(struct Curl_easy *data)
+void Curl_xfer_setup_send(struct Curl_easy *data,
+                          int sockindex)
 {
-  xfer_setup(data, TRUE, FALSE, -1);
+  xfer_setup(data, sockindex, -1, -1);
 }
 
 void Curl_xfer_setup_recv(struct Curl_easy *data,
+                          int sockindex,
                           curl_off_t recv_size)
 {
-  xfer_setup(data, FALSE, TRUE, recv_size);
+  xfer_setup(data, -1, sockindex, recv_size);
+}
+
+void Curl_xfer_set_shutdown(struct Curl_easy *data,
+                            bool shutdown,
+                            bool ignore_errors)
+{
+  /* Shutdown should only be set when the transfer only sends or receives. */
+  DEBUGASSERT(!shutdown ||
+              (data->conn->send_idx < 0) || (data->conn->recv_idx < 0));
+  data->req.shutdown = shutdown;
+  data->req.shutdown_err_ignore = ignore_errors;
 }
 
 CURLcode Curl_xfer_write_resp(struct Curl_easy *data,
@@ -721,10 +768,10 @@ CURLcode Curl_xfer_write_resp(struct Curl_easy *data,
 {
   CURLcode result = CURLE_OK;
 
-  if(data->conn->scheme->run->write_resp) {
+  if(data->conn->handler->write_resp) {
     /* protocol handlers offering this function take full responsibility
      * for writing all received download data to the client. */
-    result = data->conn->scheme->run->write_resp(data, buf, blen, is_eos);
+    result = data->conn->handler->write_resp(data, buf, blen, is_eos);
   }
   else {
     /* No special handling by protocol handler, write all received data
@@ -743,7 +790,7 @@ CURLcode Curl_xfer_write_resp(struct Curl_easy *data,
     data->req.download_done = TRUE;
   }
   CURL_TRC_WRITE(data, "xfer_write_resp(len=%zu, eos=%d) -> %d",
-                 blen, is_eos, (int)result);
+                 blen, is_eos, result);
   return result;
 }
 
@@ -755,11 +802,11 @@ bool Curl_xfer_write_is_paused(struct Curl_easy *data)
 CURLcode Curl_xfer_write_resp_hd(struct Curl_easy *data,
                                  const char *hd0, size_t hdlen, bool is_eos)
 {
-  if(data->conn->scheme->run->write_resp_hd) {
-    DEBUGASSERT(!hd0[hdlen]); /* null-terminated */
+  if(data->conn->handler->write_resp_hd) {
+    DEBUGASSERT(!hd0[hdlen]); /* null terminated */
     /* protocol handlers offering this function take full responsibility
      * for writing all received download data to the client. */
-    return data->conn->scheme->run->write_resp_hd(data, hd0, hdlen, is_eos);
+    return data->conn->handler->write_resp_hd(data, hd0, hdlen, is_eos);
   }
   /* No special handling by protocol handler, write as response bytes */
   return Curl_xfer_write_resp(data, hd0, hdlen, is_eos);
@@ -773,30 +820,12 @@ CURLcode Curl_xfer_write_done(struct Curl_easy *data, bool premature)
 
 bool Curl_xfer_needs_flush(struct Curl_easy *data)
 {
-  return Curl_cfchain_needs_flush(data, &data->conn->chain);
+  return Curl_conn_needs_flush(data, data->conn->send_idx);
 }
 
 CURLcode Curl_xfer_flush(struct Curl_easy *data)
 {
-  return Curl_cfchain_flush(data, &data->conn->chain);
-}
-
-CURLcode Curl_xfer_try_send(struct Curl_easy *data,
-                            const void *buf, size_t blen, bool eos,
-                            size_t *pnwritten)
-{
-  CURLcode result;
-
-  DEBUGASSERT(data);
-  DEBUGASSERT(data->conn);
-
-  result = Curl_conn_send(data, buf, blen, eos, pnwritten);
-  if(!result && *pnwritten)
-    data->info.request_size += *pnwritten;
-
-  DEBUGF(infof(data, "Curl_xfer_send(len=%zu, eos=%d) -> %d, %zu",
-               blen, eos, (int)result, *pnwritten));
-  return result;
+  return Curl_conn_flush(data, data->conn->send_idx);
 }
 
 CURLcode Curl_xfer_send(struct Curl_easy *data,
@@ -808,11 +837,17 @@ CURLcode Curl_xfer_send(struct Curl_easy *data,
   DEBUGASSERT(data);
   DEBUGASSERT(data->conn);
 
-  result = Curl_xfer_try_send(data, buf, blen, eos, pnwritten);
+  result = Curl_conn_send(data, data->conn->send_idx,
+                          buf, blen, eos, pnwritten);
   if(result == CURLE_AGAIN) {
     result = CURLE_OK;
     *pnwritten = 0;
   }
+  else if(!result && *pnwritten)
+    data->info.request_size += *pnwritten;
+
+  DEBUGF(infof(data, "Curl_xfer_send(len=%zu, eos=%d) -> %d, %zu",
+               blen, eos, result, *pnwritten));
   return result;
 }
 
@@ -826,13 +861,19 @@ CURLcode Curl_xfer_recv(struct Curl_easy *data,
 
   if(curlx_uitouz(data->set.buffer_size) < blen)
     blen = curlx_uitouz(data->set.buffer_size);
-  return Curl_conn_recv(data, buf, blen, pnrcvd);
+  return Curl_conn_recv(data, data->conn->recv_idx, buf, blen, pnrcvd);
+}
+
+CURLcode Curl_xfer_send_close(struct Curl_easy *data)
+{
+  Curl_conn_ev_data_done_send(data);
+  return CURLE_OK;
 }
 
 bool Curl_xfer_is_blocked(struct Curl_easy *data)
 {
-  bool want_send = CURL_REQ_WANT_SEND(data);
-  bool want_recv = CURL_REQ_WANT_RECV(data);
+  bool want_send = ((data)->req.keepon & KEEP_SEND);
+  bool want_recv = ((data)->req.keepon & KEEP_RECV);
   if(!want_send)
     return want_recv && Curl_xfer_recv_is_paused(data);
   else if(!want_recv)
@@ -861,29 +902,13 @@ CURLcode Curl_xfer_pause_send(struct Curl_easy *data, bool enable)
   return result;
 }
 
-CURLcode Curl_xfer_pause_recv(struct Curl_easy *data, bool enable, bool flush)
+CURLcode Curl_xfer_pause_recv(struct Curl_easy *data, bool enable)
 {
   CURLcode result = CURLE_OK;
   Curl_rlimit_block(&data->progress.dl.rlimit, enable, Curl_pgrs_now(data));
-  if(enable)
-    data->req.writer.paused = TRUE;
-  else if(Curl_cwriter_is_paused(data))
-    result = Curl_cwriter_unpause(data, flush);
+  if(!enable && Curl_cwriter_is_paused(data))
+    result = Curl_cwriter_unpause(data);
   Curl_conn_ev_data_pause(data, enable);
   Curl_pgrsRecvPause(data, enable);
   return result;
-}
-
-bool Curl_xfer_is_secure(struct Curl_easy *data)
-{
-#ifndef CURL_DISABLE_PROXY
-  if(data->conn && data->conn->bits.origin_is_proxy) {
-    /* talking to a forward proxy, not secure. we do not use
-     * a forward proxy for https: and other 's' URLs. Let's just check that
-     * this did not fail somewhere. */
-    DEBUGASSERT(!(data->state.origin->scheme->flags & PROTOPT_SSL));
-    return FALSE;
-  }
-#endif
-  return (data->state.origin->scheme->flags & PROTOPT_SSL);
 }

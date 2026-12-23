@@ -33,7 +33,7 @@
 
 const char *curl_easy_strerror(CURLcode error)
 {
-#ifdef CURLVERBOSE
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
   switch(error) {
   case CURLE_OK:
     return "No error";
@@ -172,7 +172,7 @@ const char *curl_easy_strerror(CURLcode error)
     return "Can not set SSL crypto engine as default";
 
   case CURLE_SSL_ENGINE_INITFAILED:
-    return "Failed to initialize SSL crypto engine";
+    return "Failed to initialise SSL crypto engine";
 
   case CURLE_SEND_ERROR:
     return "Failed sending data to the peer";
@@ -325,7 +325,7 @@ const char *curl_easy_strerror(CURLcode error)
 
 const char *curl_multi_strerror(CURLMcode error)
 {
-#ifdef CURLVERBOSE
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
   switch(error) {
   case CURLM_CALL_MULTI_PERFORM:
     return "Please call curl_multi_perform() soon";
@@ -384,7 +384,7 @@ const char *curl_multi_strerror(CURLMcode error)
 
 const char *curl_share_strerror(CURLSHcode error)
 {
-#ifdef CURLVERBOSE
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
   switch(error) {
   case CURLSHE_OK:
     return "No error";
@@ -419,7 +419,7 @@ const char *curl_share_strerror(CURLSHcode error)
 
 const char *curl_url_strerror(CURLUcode error)
 {
-#ifdef CURLVERBOSE
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
   switch(error) {
   case CURLUE_OK:
     return "No error";
@@ -452,34 +452,34 @@ const char *curl_url_strerror(CURLUcode error)
     return "An unknown part ID was passed to a URL API function";
 
   case CURLUE_NO_SCHEME:
-    return "No scheme present";
+    return "No scheme part in the URL";
 
   case CURLUE_NO_USER:
-    return "No user present";
+    return "No user part in the URL";
 
   case CURLUE_NO_PASSWORD:
-    return "No password present";
+    return "No password part in the URL";
 
   case CURLUE_NO_OPTIONS:
-    return "No options present";
+    return "No options part in the URL";
 
   case CURLUE_NO_HOST:
-    return "No host present";
+    return "No host part in the URL";
 
   case CURLUE_NO_PORT:
-    return "No port number present";
+    return "No port part in the URL";
 
   case CURLUE_NO_QUERY:
-    return "No query present";
+    return "No query part in the URL";
 
   case CURLUE_NO_FRAGMENT:
-    return "No fragment present";
+    return "No fragment part in the URL";
 
   case CURLUE_NO_ZONEID:
-    return "No zoneid present";
+    return "No zoneid part in the URL";
 
   case CURLUE_BAD_LOGIN:
-    return "Bad login";
+    return "Bad login part";
 
   case CURLUE_BAD_IPV6:
     return "Bad IPv6 address";
@@ -517,9 +517,6 @@ const char *curl_url_strerror(CURLUcode error)
   case CURLUE_TOO_LARGE:
     return "A value or data field is larger than allowed";
 
-  case CURLUE_BACKSLASH:
-    return "Found a backslash where a forward slash was expected";
-
   case CURLUE_LAST:
     break;
   }
@@ -544,14 +541,15 @@ const char *Curl_sspi_strerror(SECURITY_STATUS err, char *buf, size_t buflen)
   DWORD old_win_err = GetLastError();
 #endif
   int old_errno = errno;
-  VERBOSE(const char *txt);
+  const char *txt;
 
   if(!buflen)
     return NULL;
 
   *buf = '\0';
 
-#ifdef CURLVERBOSE
+#ifndef CURL_DISABLE_VERBOSE_STRINGS
+
   switch(err) {
   case SEC_E_OK:
     txt = "No error";
@@ -650,21 +648,22 @@ const char *Curl_sspi_strerror(SECURITY_STATUS err, char *buf, size_t buflen)
                    "SEC_E_ILLEGAL_MESSAGE (0x%08lx) - This error usually "
                    "occurs when a fatal SSL/TLS alert is received (e.g. "
                    "handshake failed). More detail may be available in "
-                   "the Windows System event log.", (unsigned long)err);
+                   "the Windows System event log.", err);
   }
   else {
     char msgbuf[256];
     if(curlx_get_winapi_error((DWORD)err, msgbuf, sizeof(msgbuf)))
-      curl_msnprintf(buf, buflen, "%s (0x%08lx) - %s", txt, (unsigned long)err,
-                     msgbuf);
+      curl_msnprintf(buf, buflen, "%s (0x%08lx) - %s", txt, err, msgbuf);
     else
-      curl_msnprintf(buf, buflen, "%s (0x%08lx)", txt, (unsigned long)err);
+      curl_msnprintf(buf, buflen, "%s (0x%08lx)", txt, err);
   }
-#else /* CURLVERBOSE */
+
+#else
   if(err == SEC_E_OK)
-    curlx_strcopy(buf, buflen, STRCONST("No error"));
+    txt = "No error";
   else
-    curlx_strcopy(buf, buflen, STRCONST("Error"));
+    txt = "Error";
+  curlx_strcopy(buf, buflen, txt, strlen(txt));
 #endif
 
   if(errno != old_errno)

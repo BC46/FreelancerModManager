@@ -33,7 +33,6 @@
 
 #define H1_MAX_URL_LEN (8 * 1024)
 
-/* @unittest 2603 */
 void Curl_h1_req_parse_init(struct h1_req_parser *parser, size_t max_line_len)
 {
   memset(parser, 0, sizeof(*parser));
@@ -41,7 +40,6 @@ void Curl_h1_req_parse_init(struct h1_req_parser *parser, size_t max_line_len)
   curlx_dyn_init(&parser->scratch, max_line_len);
 }
 
-/* @unittest 2603 */
 void Curl_h1_req_parse_free(struct h1_req_parser *parser)
 {
   if(parser) {
@@ -261,7 +259,6 @@ out:
   return result;
 }
 
-/* @unittest 2603 */
 CURLcode Curl_h1_req_parse_read(struct h1_req_parser *parser,
                                 const uint8_t *buf, size_t buflen,
                                 const char *scheme_default,
@@ -272,11 +269,6 @@ CURLcode Curl_h1_req_parse_read(struct h1_req_parser *parser,
   size_t nread;
 
   *pnread = 0;
-
-  DEBUGASSERT(buf);
-  if(!buf)
-    return CURLE_BAD_FUNCTION_ARGUMENT;
-
   while(!parser->done) {
     result = next_line(parser, buf, buflen, options, &nread);
     if(result) {

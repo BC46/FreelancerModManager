@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: curl
  *
  ***************************************************************************/
-#include "curlx/timediff.h"
+#include "timediff.h"
 
 /*
  * Converts number of milliseconds into a timeval structure.

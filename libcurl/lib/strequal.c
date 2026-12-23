@@ -42,7 +42,7 @@ static int casecompare(const char *first, const char *second)
     second++;
   }
   /* If we are here either the strings are the same or the length is different.
-     We can test if the "current" character is non-zero for one and zero
+     We can just test if the "current" character is non-zero for one and zero
      for the other. Note that the characters may not be exactly the same even
      if they match, we only want to compare zero-ness. */
   return !*first == !*second;
@@ -50,7 +50,7 @@ static int casecompare(const char *first, const char *second)
 
 static int ncasecompare(const char *first, const char *second, size_t max)
 {
-  while(max && *first) {
+  while(*first && max) {
     if(Curl_raw_toupper(*first) != Curl_raw_toupper(*second))
       return 0;
     max--;
@@ -73,23 +73,23 @@ static int ncasecompare(const char *first, const char *second, size_t max)
  */
 
 /* --- public function --- */
-int curl_strequal(const char *s1, const char *s2)
+int curl_strequal(const char *first, const char *second)
 {
-  if(s1 && s2)
+  if(first && second)
     /* both pointers point to something then compare them */
-    return casecompare(s1, s2);
+    return casecompare(first, second);
 
   /* if both pointers are NULL then treat them as equal */
-  return NULL == s1 && NULL == s2;
+  return NULL == first && NULL == second;
 }
 
 /* --- public function --- */
-int curl_strnequal(const char *s1, const char *s2, size_t n)
+int curl_strnequal(const char *first, const char *second, size_t max)
 {
-  if(s1 && s2)
+  if(first && second)
     /* both pointers point to something then compare them */
-    return ncasecompare(s1, s2, n);
+    return ncasecompare(first, second, max);
 
   /* if both pointers are NULL then treat them as equal if max is non-zero */
-  return NULL == s1 && NULL == s2 && n;
+  return NULL == first && NULL == second && max;
 }

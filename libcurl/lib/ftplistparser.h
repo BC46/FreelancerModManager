@@ -27,9 +27,6 @@
 
 #ifndef CURL_DISABLE_FTP
 
-/* returns TRUE if in wildcard listing mode */
-bool Curl_ftp_listmode(struct Curl_easy *data);
-
 /* WRITEFUNCTION callback for parsing LIST responses */
 size_t Curl_ftp_parselist(char *buffer, size_t size, size_t nmemb,
                           void *connptr);
@@ -40,7 +37,7 @@ CURLcode Curl_ftp_parselist_geterror(struct ftp_parselist_data *pl_data);
 
 struct ftp_parselist_data *Curl_ftp_parselist_data_alloc(void);
 
-void Curl_ftp_parselist_data_free(struct ftp_parselist_data **parserp);
+void Curl_ftp_parselist_data_free(struct ftp_parselist_data **pl_data);
 
 /* list of wildcard process states */
 typedef enum {
@@ -58,8 +55,6 @@ typedef enum {
 
 typedef void (*wildcard_dtor)(void *ptr);
 
-#define MAX_FTP_DIR_ENTRIES 100000
-
 /* struct keeping information about wildcard download process */
 struct WildcardData {
   char *path; /* path to the directory, where we trying wildcard-match */
@@ -76,8 +71,6 @@ void Curl_wildcard_dtor(struct WildcardData **wcp);
 struct Curl_easy;
 
 #else /* CURL_DISABLE_FTP */
-#define Curl_ftp_listmode(x) FALSE
-#define Curl_ftp_parselist ZERO_NULL
 #define Curl_wildcard_dtor(x)
 #endif /* !CURL_DISABLE_FTP */
 

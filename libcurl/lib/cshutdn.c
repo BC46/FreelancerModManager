@@ -38,64 +38,19 @@
 #include "curlx/strparse.h"
 
 
-#define DEFAULT_SHUTDOWN_TIMEOUT_MS   (2 * 1000)
-
-void Curl_cshutdn_start_timer(struct Curl_easy *data,
-                              struct Curl_cfchain *chain,
-                              int timeout_ms)
-{
-  const struct curltime *pnow = Curl_pgrs_now(data);
-
-  chain->shutdown_start_ms = curlx_ptimediff_ms(pnow, &chain->conn->created);
-  chain->shutdown_timeout_ms = (timeout_ms > 0) ?
-    (timediff_t)timeout_ms :
-    ((data->set.shutdowntimeout > 0) ?
-     data->set.shutdowntimeout : DEFAULT_SHUTDOWN_TIMEOUT_MS);
-  CURL_TRC_M(data, "shutdown start on%s connection",
-             !chain->primary ? " secondary" : "");
-}
-
-timediff_t Curl_cshutdn_timeleft_ms(struct Curl_easy *data,
-                                    struct Curl_cfchain *chain)
-{
-  timediff_t left_ms;
-
-  if(chain->shutdown_start_ms < 0)
-    return 0; /* not started or no limits */
-
-  left_ms = chain->shutdown_timeout_ms -
-            (curlx_ptimediff_ms(Curl_pgrs_now(data), &chain->conn->created) -
-             chain->shutdown_start_ms);
-  return left_ms ? left_ms : -1;
-}
-
-static timediff_t cshutdn_conn_timeleft(struct Curl_easy *data,
-                                        struct connectdata *conn)
-{
-  if(conn->chain.shutdown_start_ms >= 0 &&
-     conn->chain.shutdown_timeout_ms)
-    return Curl_cshutdn_timeleft_ms(data, &conn->chain);
-  return 0;
-}
-
-void Curl_cshutdn_clear_timer(struct Curl_cfchain *chain)
-{
-  chain->shutdown_start_ms = -1;
-}
-
 static void cshutdn_run_conn_handler(struct Curl_easy *data,
                                      struct connectdata *conn)
 {
   if(!conn->bits.shutdown_handler) {
 
-    if(conn->scheme && conn->scheme->run->disconnect) {
+    if(conn->handler && conn->handler->disconnect) {
       /* Some disconnect handlers do a blocking wait on server responses.
        * FTP/IMAP/SMTP and SFTP are among them. When using the internal
        * handle, set an overall short timeout so we do not hang for the
        * default 120 seconds. */
       if(data->state.internal) {
         data->set.timeout = DEFAULT_SHUTDOWN_TIMEOUT_MS;
-        Curl_pgrsTime(data, TIMER_STARTOP);
+        (void)Curl_pgrsTime(data, TIMER_STARTOP);
       }
 
       /* This is set if protocol-specific cleanups should be made */
@@ -104,88 +59,22 @@ static void cshutdn_run_conn_handler(struct Curl_easy *data,
                    conn->connection_id, conn->bits.aborted));
       /* There are protocol handlers that block on retrieving
        * server responses here (FTP). Set a short timeout. */
-      conn->scheme->run->disconnect(data, conn, (bool)conn->bits.aborted);
+      conn->handler->disconnect(data, conn, conn->bits.aborted);
     }
 
     conn->bits.shutdown_handler = TRUE;
   }
 }
 
-static CURLcode cshutdn_cfchain_try_once(struct Curl_easy *data,
-                                         struct Curl_cfchain *chain,
-                                         bool *done)
-{
-  struct Curl_cfilter *cf = chain->cf;
-  CURLcode result = CURLE_OK;
-  timediff_t timeout_ms;
-
-  /* Get the first connected filter that is not shut down already. */
-  while(cf && (!cf->connected || cf->shutdown))
-    cf = cf->next;
-
-  if(!cf) {
-    *done = TRUE;
-    return CURLE_OK;
-  }
-
-  *done = FALSE;
-  if(!CURL_CFCHAIN_IN_SHUTDOWN(chain)) {
-    Curl_cshutdn_start_timer(data, chain, 0);
-  }
-  else {
-    timeout_ms = Curl_cshutdn_timeleft_ms(data, chain);
-    if(timeout_ms < 0) {
-      /* info message, since this might be regarded as acceptable */
-      infof(data, "shutdown timeout");
-      return CURLE_OPERATION_TIMEDOUT;
-    }
-  }
-
-  while(cf) {
-    if(!cf->shutdown) {
-      bool cfdone = FALSE;
-      result = cf->cft->do_shutdown(cf, data, &cfdone);
-      if(result) {
-        CURL_TRC_CF(data, cf, "shut down failed with %d", (int)result);
-        return result;
-      }
-      else if(!cfdone) {
-        CURL_TRC_CF(data, cf, "shut down not done yet");
-        return CURLE_OK;
-      }
-      CURL_TRC_CF(data, cf, "shut down successfully");
-      cf->shutdown = TRUE;
-    }
-    cf = cf->next;
-  }
-  *done = (!result);
-  return result;
-}
-
-CURLcode Curl_cshutdn_cfchain_try_once(struct Curl_easy *data,
-                                       struct Curl_cfchain *chain,
-                                       bool *done)
-{
-  CURLcode result = cshutdn_cfchain_try_once(data, chain, done);
-  /* Set a timer if shutdown is ongoing */
-  if(!result && !*done) {
-    timediff_t ms = Curl_cshutdn_timeleft_ms(data, chain);
-    if(ms)
-      Curl_expire_latest(data, EXPIRE_SHUTDOWN, ms, Curl_pgrs_now(data));
-  }
-  return result;
-}
-
 static void cshutdn_run_once(struct Curl_easy *data,
                              struct connectdata *conn,
                              bool *done)
 {
+  CURLcode r1, r2;
+  bool done1, done2;
+
   /* We expect to be attached when called */
   DEBUGASSERT(data->conn == conn);
-
-  *done = FALSE;
-  if(!CURL_CFCHAIN_IN_SHUTDOWN(&conn->chain))
-    Curl_cshutdn_start_timer(data, &conn->chain, 0);
 
   cshutdn_run_conn_handler(data, conn);
 
@@ -194,44 +83,59 @@ static void cshutdn_run_once(struct Curl_easy *data,
     return;
   }
 
-  if(!conn->bits.connect_only && Curl_conn_is_connected(conn)) {
-    if(cshutdn_cfchain_try_once(data, &conn->chain, done))
-      *done = TRUE;  /* we are done on errors encountered */
+  if(!conn->connect_only && Curl_conn_is_connected(conn, FIRSTSOCKET))
+    r1 = Curl_conn_shutdown(data, FIRSTSOCKET, &done1);
+  else {
+    r1 = CURLE_OK;
+    done1 = TRUE;
   }
-  else
-    *done = TRUE; /* connection is not clean, just close it */
 
+  if(!conn->connect_only && Curl_conn_is_connected(conn, SECONDARYSOCKET))
+    r2 = Curl_conn_shutdown(data, SECONDARYSOCKET, &done2);
+  else {
+    r2 = CURLE_OK;
+    done2 = TRUE;
+  }
+
+  /* we are done when any failed or both report success */
+  *done = (r1 || r2 || (done1 && done2));
   if(*done)
     conn->bits.shutdown_filters = TRUE;
 }
 
-void Curl_cshutdn_try_once(struct Curl_easy *admin,
+void Curl_cshutdn_run_once(struct Curl_easy *data,
                            struct connectdata *conn,
                            bool *done)
 {
-  DEBUGASSERT(!admin->conn);
-  DEBUGASSERT(!admin->mid);
-  Curl_attach_connection(admin, conn, FALSE);
-  cshutdn_run_once(admin, conn, done);
-  CURL_TRC_M(admin, "[SHUTDOWN] shutdown, done=%d", *done);
-  Curl_detach_connection(admin);
+  DEBUGASSERT(!data->conn);
+  Curl_attach_connection(data, conn);
+  cshutdn_run_once(data, conn, done);
+  CURL_TRC_M(data, "[SHUTDOWN] shutdown, done=%d", *done);
+  Curl_detach_connection(data);
 }
 
-void Curl_cshutdn_terminate(struct Curl_easy *admin,
+void Curl_cshutdn_terminate(struct Curl_easy *data,
                             struct connectdata *conn,
                             bool do_shutdown)
 {
+  struct Curl_easy *admin = data;
   bool done;
 
   /* there must be a connection to close */
   DEBUGASSERT(conn);
   /* it must be removed from the connection pool */
-  DEBUGASSERT(conn->cpid == UINT32_MAX);
+  DEBUGASSERT(!conn->bits.in_cpool);
   /* the transfer must be detached from the connection */
-  DEBUGASSERT(admin && !admin->conn);
-  DEBUGASSERT(!admin->mid);
+  DEBUGASSERT(data && !data->conn);
 
-  Curl_attach_connection(admin, conn, FALSE);
+  /* If we can obtain an internal admin handle, use that to attach
+   * and terminate the connection. Some protocol will try to mess with
+   * `data` during shutdown and we do not want that with a `data` from
+   * the application. */
+  if(data->multi && data->multi->admin)
+    admin = data->multi->admin;
+
+  Curl_attach_connection(admin, conn);
 
   cshutdn_run_conn_handler(admin, conn);
   if(do_shutdown) {
@@ -242,59 +146,62 @@ void Curl_cshutdn_terminate(struct Curl_easy *admin,
   CURL_TRC_M(admin, "[SHUTDOWN] %sclosing connection #%" FMT_OFF_T,
              conn->bits.shutdown_filters ? "" : "force ",
              conn->connection_id);
-  Curl_cfchain_reset(&conn->chain, admin);
+  Curl_conn_close(admin, SECONDARYSOCKET);
+  Curl_conn_close(admin, FIRSTSOCKET);
   Curl_detach_connection(admin);
 
-  if(admin->multi)
-    Curl_multi_ev_conn_done(admin->multi, admin, conn);
+  if(data->multi)
+    Curl_multi_ev_conn_done(data->multi, data, conn);
   Curl_conn_free(admin, conn);
 
-  if(admin->multi) {
-    CURL_TRC_M(admin, "[SHUTDOWN] trigger multi connchanged");
-    Curl_multi_connchanged(admin->multi);
+  if(data->multi) {
+    CURL_TRC_M(data, "[SHUTDOWN] trigger multi connchanged");
+    Curl_multi_connchanged(data->multi);
   }
 }
 
-static size_t cshutdn_destroy_oldest(struct cshutdn *cshutdn,
-                                     struct Curl_easy *admin,
-                                     const char *destination,
-                                     size_t count)
+static bool cshutdn_destroy_oldest(struct cshutdn *cshutdn,
+                                   struct Curl_easy *data,
+                                   const char *destination)
 {
-  struct Curl_sigpipe_ctx sigpipe_ctx;
-  size_t removed = 0;
-  uint32_t i = 0;
+  struct Curl_llist_node *e;
+  struct connectdata *conn;
 
-  sigpipe_init(&sigpipe_ctx);
-  while((removed < count) && (i < CURL_PTRARRAY_COUNT(&cshutdn->conns))) {
-    struct connectdata *conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
-    if(!destination || !strcmp(destination, conn->destination)) {
-      Curl_ptrarray_remove(&cshutdn->conns, i);
-      sigpipe_apply(admin, &sigpipe_ctx);
-      Curl_cshutdn_terminate(admin, conn, FALSE);
-      ++removed;
-    }
-    else
-      ++i;
+  e = Curl_llist_head(&cshutdn->list);
+  while(e) {
+    conn = Curl_node_elem(e);
+    if(!destination || !strcmp(destination, conn->destination))
+      break;
+    e = Curl_node_next(e);
   }
-  sigpipe_restore(&sigpipe_ctx);
-  return removed;
+
+  if(e) {
+    SIGPIPE_VARIABLE(pipe_st);
+    conn = Curl_node_elem(e);
+    Curl_node_remove(e);
+    sigpipe_init(&pipe_st);
+    sigpipe_apply(data, &pipe_st);
+    Curl_cshutdn_terminate(data, conn, FALSE);
+    sigpipe_restore(&pipe_st);
+    return TRUE;
+  }
+  return FALSE;
 }
 
-size_t Curl_cshutdn_close_oldest(struct cshutdn *cshutdn,
-                               struct Curl_easy *admin,
-                               const char *destination,
-                               size_t count)
+bool Curl_cshutdn_close_oldest(struct Curl_easy *data,
+                               const char *destination)
 {
-  if(cshutdn) {
-    return cshutdn_destroy_oldest(cshutdn, admin, destination, count);
+  if(data && data->multi) {
+    struct cshutdn *csd = &data->multi->cshutdn;
+    return cshutdn_destroy_oldest(csd, data, destination);
   }
-  return 0;
+  return FALSE;
 }
 
 #define NUM_POLLS_ON_STACK 10
 
 static CURLcode cshutdn_wait(struct cshutdn *cshutdn,
-                             struct Curl_easy *admin,
+                             struct Curl_easy *data,
                              int timeout_ms)
 {
   struct pollfd a_few_on_stack[NUM_POLLS_ON_STACK];
@@ -303,7 +210,7 @@ static CURLcode cshutdn_wait(struct cshutdn *cshutdn,
 
   Curl_pollfds_init(&cpfds, a_few_on_stack, NUM_POLLS_ON_STACK);
 
-  result = Curl_cshutdn_add_pollfds(cshutdn, admin, &cpfds);
+  result = Curl_cshutdn_add_pollfds(cshutdn, data, &cpfds);
   if(result)
     goto out;
 
@@ -315,98 +222,111 @@ out:
 }
 
 static void cshutdn_perform(struct cshutdn *cshutdn,
-                            struct Curl_easy *admin,
-                            struct Curl_sigpipe_ctx *sigpipe_ctx)
+                            struct Curl_easy *data)
 {
+  struct Curl_llist_node *e = Curl_llist_head(&cshutdn->list);
+  struct Curl_llist_node *enext;
   struct connectdata *conn;
   timediff_t next_expire_ms = 0, ms;
-  uint32_t i = 0;
   bool done;
 
-  if(!CURL_PTRARRAY_COUNT(&cshutdn->conns))
+  if(!e)
     return;
 
-  CURL_TRC_M(admin, "[SHUTDOWN] perform on %u connections",
-             CURL_PTRARRAY_COUNT(&cshutdn->conns));
-  sigpipe_apply(admin, sigpipe_ctx);
-  while(i < CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
-    conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
-    Curl_cshutdn_try_once(admin, conn, &done);
+  CURL_TRC_M(data, "[SHUTDOWN] perform on %zu connections",
+             Curl_llist_count(&cshutdn->list));
+  while(e) {
+    enext = Curl_node_next(e);
+    conn = Curl_node_elem(e);
+    Curl_cshutdn_run_once(data, conn, &done);
     if(done) {
-      Curl_ptrarray_remove(&cshutdn->conns, i);
-      Curl_cshutdn_terminate(admin, conn, FALSE);
+      Curl_node_remove(e);
+      Curl_cshutdn_terminate(data, conn, FALSE);
     }
     else {
-      ++i;
       /* idata has one timer list, but maybe more than one connection.
        * Set EXPIRE_SHUTDOWN to the smallest time left for all. */
-      ms = cshutdn_conn_timeleft(admin, conn);
-      if(ms && (!next_expire_ms || (ms < next_expire_ms)))
+      ms = Curl_conn_shutdown_timeleft(data, conn);
+      if(ms && ms < next_expire_ms)
         next_expire_ms = ms;
     }
+    e = enext;
   }
 
   if(next_expire_ms)
-    Curl_expire(admin, next_expire_ms, EXPIRE_SHUTDOWN);
+    Curl_expire_ex(data, next_expire_ms, EXPIRE_SHUTDOWN);
 }
 
 static void cshutdn_terminate_all(struct cshutdn *cshutdn,
-                                  struct Curl_easy *admin,
+                                  struct Curl_easy *data,
                                   int timeout_ms)
 {
-  struct curltime started = *Curl_pgrs_now(admin);
-  struct Curl_sigpipe_ctx sigpipe_ctx;
+  struct curltime started = *Curl_pgrs_now(data);
+  struct Curl_llist_node *e;
+  SIGPIPE_VARIABLE(pipe_st);
 
-  CURL_TRC_M(admin, "[SHUTDOWN] shutdown all");
-  sigpipe_init(&sigpipe_ctx);
+  DEBUGASSERT(cshutdn);
+  DEBUGASSERT(data);
 
-  while(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
+  CURL_TRC_M(data, "[SHUTDOWN] shutdown all");
+  sigpipe_init(&pipe_st);
+  sigpipe_apply(data, &pipe_st);
+
+  while(Curl_llist_head(&cshutdn->list)) {
     timediff_t spent_ms;
     int remain_ms;
 
-    cshutdn_perform(cshutdn, admin, &sigpipe_ctx);
+    cshutdn_perform(cshutdn, data);
 
-    if(!CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
-      CURL_TRC_M(admin, "[SHUTDOWN] shutdown finished cleanly");
+    if(!Curl_llist_head(&cshutdn->list)) {
+      CURL_TRC_M(data, "[SHUTDOWN] shutdown finished cleanly");
       break;
     }
 
     /* wait for activity, timeout or "nothing" */
-    spent_ms = curlx_ptimediff_ms(Curl_pgrs_now(admin), &started);
+    spent_ms = curlx_ptimediff_ms(Curl_pgrs_now(data), &started);
     if(spent_ms >= (timediff_t)timeout_ms) {
-      CURL_TRC_M(admin, "[SHUTDOWN] shutdown finished, %s",
+      CURL_TRC_M(data, "[SHUTDOWN] shutdown finished, %s",
                  (timeout_ms > 0) ? "timeout" : "best effort done");
       break;
     }
 
     remain_ms = timeout_ms - (int)spent_ms;
-    if(cshutdn_wait(cshutdn, admin, remain_ms)) {
-      CURL_TRC_M(admin, "[SHUTDOWN] shutdown finished, aborted");
+    if(cshutdn_wait(cshutdn, data, remain_ms)) {
+      CURL_TRC_M(data, "[SHUTDOWN] shutdown finished, aborted");
       break;
     }
   }
 
   /* Terminate any remaining. */
-  while(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
-    struct connectdata *conn = Curl_ptrarray_remove(&cshutdn->conns, 0);
-    Curl_cshutdn_terminate(admin, conn, FALSE);
+  e = Curl_llist_head(&cshutdn->list);
+  while(e) {
+    struct connectdata *conn = Curl_node_elem(e);
+    Curl_node_remove(e);
+    Curl_cshutdn_terminate(data, conn, FALSE);
+    e = Curl_llist_head(&cshutdn->list);
   }
-  DEBUGASSERT(!CURL_PTRARRAY_COUNT(&cshutdn->conns));
+  DEBUGASSERT(!Curl_llist_count(&cshutdn->list));
 
-  sigpipe_restore(&sigpipe_ctx);
+  sigpipe_restore(&pipe_st);
 }
 
-void Curl_cshutdn_init(struct cshutdn *cshutdn)
+int Curl_cshutdn_init(struct cshutdn *cshutdn,
+                      struct Curl_multi *multi)
 {
-  Curl_ptrarray_init(&cshutdn->conns);
+  DEBUGASSERT(multi);
+  cshutdn->multi = multi;
+  Curl_llist_init(&cshutdn->list, NULL);
+  cshutdn->initialised = TRUE;
+  return 0; /* good */
 }
 
 void Curl_cshutdn_destroy(struct cshutdn *cshutdn,
-                          struct Curl_easy *admin)
+                          struct Curl_easy *data)
 {
-  if(admin) {
+  if(cshutdn->initialised && data) {
     int timeout_ms = 0;
-    /* for testing, run graceful shutdown */
+    /* Just for testing, run graceful shutdown */
 #ifdef DEBUGBUILD
     {
       const char *p = getenv("CURL_GRACEFUL_SHUTDOWN");
@@ -417,124 +337,161 @@ void Curl_cshutdn_destroy(struct cshutdn *cshutdn,
       }
     }
 #endif
-    if(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
-      CURL_TRC_M(admin, "[SHUTDOWN] destroy, %u connections, timeout=%dms",
-                 CURL_PTRARRAY_COUNT(&cshutdn->conns), timeout_ms);
-      cshutdn_terminate_all(cshutdn, admin, timeout_ms);
-    }
+
+    CURL_TRC_M(data, "[SHUTDOWN] destroy, %zu connections, timeout=%dms",
+               Curl_llist_count(&cshutdn->list), timeout_ms);
+    cshutdn_terminate_all(cshutdn, data, timeout_ms);
   }
+  cshutdn->multi = NULL;
 }
 
-/* @unittest 2642 */
-size_t Curl_cshutdn_count(struct cshutdn *cshutdn)
+size_t Curl_cshutdn_count(struct Curl_easy *data)
 {
-  if(cshutdn) {
-    return CURL_PTRARRAY_COUNT(&cshutdn->conns);
+  if(data && data->multi) {
+    struct cshutdn *csd = &data->multi->cshutdn;
+    return Curl_llist_count(&csd->list);
   }
   return 0;
 }
 
-size_t Curl_cshutdn_dest_count(struct cshutdn *cshutdn,
+size_t Curl_cshutdn_dest_count(struct Curl_easy *data,
                                const char *destination)
 {
-  if(cshutdn) {
+  if(data && data->multi) {
+    struct cshutdn *csd = &data->multi->cshutdn;
     size_t n = 0;
-    uint32_t i = 0;
-    for(i = 0; i < CURL_PTRARRAY_COUNT(&cshutdn->conns); ++i) {
-      struct connectdata *conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
+    struct Curl_llist_node *e = Curl_llist_head(&csd->list);
+    while(e) {
+      struct connectdata *conn = Curl_node_elem(e);
       if(!strcmp(destination, conn->destination))
         ++n;
+      e = Curl_node_next(e);
     }
     return n;
   }
   return 0;
 }
 
-static CURLMcode cshutdn_update_ev(struct Curl_multi *multi,
+static CURLMcode cshutdn_update_ev(struct cshutdn *cshutdn,
+                                   struct Curl_easy *data,
                                    struct connectdata *conn)
 {
   CURLMcode mresult;
-  Curl_attach_connection(multi->admin, conn, FALSE);
-  mresult = Curl_multi_ev_assess_conn(multi, multi->admin, conn);
-  Curl_detach_connection(multi->admin);
+
+  DEBUGASSERT(cshutdn);
+  DEBUGASSERT(cshutdn->multi->socket_cb);
+
+  Curl_attach_connection(data, conn);
+  mresult = Curl_multi_ev_assess_conn(cshutdn->multi, data, conn);
+  Curl_detach_connection(data);
   return mresult;
 }
 
-/* @unittest 2642 */
 void Curl_cshutdn_add(struct cshutdn *cshutdn,
-                      struct Curl_multi *multi,
                       struct connectdata *conn,
-                      size_t max_shutdowns)
+                      size_t conns_in_pool)
 {
-  struct Curl_easy *admin = multi->admin;
+  struct Curl_easy *data = cshutdn->multi->admin;
+  size_t max_total = cshutdn->multi->max_total_connections;
 
   /* Add the connection to our shutdown list for non-blocking shutdown
    * during multi processing. */
-  if(max_shutdowns <= CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
-    CURL_TRC_M(admin, "[SHUTDOWN] discarding oldest shutdown connection "
-               "due to shutdown limit of %zu", max_shutdowns);
-    cshutdn_destroy_oldest(cshutdn, admin, NULL, 1);
+  if(max_total > 0 && (max_total <=
+        (conns_in_pool + Curl_llist_count(&cshutdn->list)))) {
+    CURL_TRC_M(data, "[SHUTDOWN] discarding oldest shutdown connection "
+               "due to connection limit of %zu", max_total);
+    cshutdn_destroy_oldest(cshutdn, data, NULL);
   }
 
-  if(multi->socket_cb && cshutdn_update_ev(multi, conn)) {
-    CURL_TRC_M(admin, "[SHUTDOWN] update events failed, discarding #%"
-               FMT_OFF_T, conn->connection_id);
-    Curl_cshutdn_terminate(admin, conn, FALSE);
-    return;
+  if(cshutdn->multi->socket_cb) {
+    if(cshutdn_update_ev(cshutdn, data, conn)) {
+      CURL_TRC_M(data, "[SHUTDOWN] update events failed, discarding #%"
+                 FMT_OFF_T, conn->connection_id);
+      Curl_cshutdn_terminate(data, conn, FALSE);
+      return;
+    }
   }
 
-  if(Curl_ptrarray_add(&cshutdn->conns, conn)) {
-    CURL_TRC_M(admin, "[SHUTDOWN] adding failed, discarding #%"
-               FMT_OFF_T, conn->connection_id);
-    Curl_cshutdn_terminate(admin, conn, FALSE);
-    return;
+  Curl_llist_append(&cshutdn->list, conn, &conn->cshutdn_node);
+  CURL_TRC_M(data, "[SHUTDOWN] added #%" FMT_OFF_T
+             " to shutdowns, now %zu conns in shutdown",
+             conn->connection_id, Curl_llist_count(&cshutdn->list));
+}
+
+static void cshutdn_multi_socket(struct cshutdn *cshutdn,
+                                 struct Curl_easy *data,
+                                 curl_socket_t s)
+{
+  struct Curl_llist_node *e;
+  struct connectdata *conn;
+  bool done;
+
+  DEBUGASSERT(cshutdn->multi->socket_cb);
+  e = Curl_llist_head(&cshutdn->list);
+  while(e) {
+    conn = Curl_node_elem(e);
+    if(s == conn->sock[FIRSTSOCKET] || s == conn->sock[SECONDARYSOCKET]) {
+      Curl_cshutdn_run_once(data, conn, &done);
+      if(done || cshutdn_update_ev(cshutdn, data, conn)) {
+        Curl_node_remove(e);
+        Curl_cshutdn_terminate(data, conn, FALSE);
+      }
+      break;
+    }
+    e = Curl_node_next(e);
   }
-  CURL_TRC_M(admin, "[SHUTDOWN] added #%" FMT_OFF_T
-             " to shutdowns, now %u conns in shutdown",
-             conn->connection_id, CURL_PTRARRAY_COUNT(&cshutdn->conns));
-  Curl_multi_mark_dirty(admin);
 }
 
 void Curl_cshutdn_perform(struct cshutdn *cshutdn,
-                          struct Curl_easy *admin,
-                          struct Curl_sigpipe_ctx *sigpipe_ctx)
+                          struct Curl_easy *data,
+                          curl_socket_t s)
 {
-  cshutdn_perform(cshutdn, admin, sigpipe_ctx);
+  if((s == CURL_SOCKET_TIMEOUT) || (!cshutdn->multi->socket_cb))
+    cshutdn_perform(cshutdn, data);
+  else
+    cshutdn_multi_socket(cshutdn, data, s);
 }
 
 /* return fd_set info about the shutdown connections */
 void Curl_cshutdn_setfds(struct cshutdn *cshutdn,
-                         struct Curl_easy *admin,
+                         struct Curl_easy *data,
                          fd_set *read_fd_set, fd_set *write_fd_set,
                          int *maxfd)
 {
-  if(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
+  if(Curl_llist_head(&cshutdn->list)) {
+    struct Curl_llist_node *e;
     struct easy_pollset ps;
-    uint32_t i;
 
     Curl_pollset_init(&ps);
-    for(i = 0; i < CURL_PTRARRAY_COUNT(&cshutdn->conns); ++i) {
-      unsigned int j;
-      struct connectdata *conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
+    for(e = Curl_llist_head(&cshutdn->list); e; e = Curl_node_next(e)) {
+      unsigned int i;
+      struct connectdata *conn = Curl_node_elem(e);
       CURLcode result;
 
       Curl_pollset_reset(&ps);
-      Curl_attach_connection(admin, conn, FALSE);
-      result = Curl_conn_adjust_pollset(admin, conn, &ps);
-      Curl_detach_connection(admin);
+      Curl_attach_connection(data, conn);
+      result = Curl_conn_adjust_pollset(data, conn, &ps);
+      Curl_detach_connection(data);
 
       if(result)
         continue;
 
-      for(j = 0; j < ps.n; j++) {
-        curl_socket_t sock = ps.sockets[j];
+      for(i = 0; i < ps.n; i++) {
+        curl_socket_t sock = ps.sockets[i];
         if(!FDSET_SOCK(sock))
           continue;
-        if(ps.actions[j] & CURL_POLL_IN)
+#ifdef __DJGPP__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Warith-conversion"
+#endif
+        if(ps.actions[i] & CURL_POLL_IN)
           FD_SET(sock, read_fd_set);
-        if(ps.actions[j] & CURL_POLL_OUT)
+        if(ps.actions[i] & CURL_POLL_OUT)
           FD_SET(sock, write_fd_set);
-        if((ps.actions[j] & (CURL_POLL_OUT | CURL_POLL_IN)) &&
+#ifdef __DJGPP__
+#pragma GCC diagnostic pop
+#endif
+        if((ps.actions[i] & (CURL_POLL_OUT | CURL_POLL_IN)) &&
            ((int)sock > *maxfd))
           *maxfd = (int)sock;
       }
@@ -545,24 +502,24 @@ void Curl_cshutdn_setfds(struct cshutdn *cshutdn,
 
 /* return information about the shutdown connections */
 unsigned int Curl_cshutdn_add_waitfds(struct cshutdn *cshutdn,
-                                      struct Curl_easy *admin,
+                                      struct Curl_easy *data,
                                       struct Curl_waitfds *cwfds)
 {
   unsigned int need = 0;
 
-  if(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
+  if(Curl_llist_head(&cshutdn->list)) {
+    struct Curl_llist_node *e;
     struct easy_pollset ps;
     struct connectdata *conn;
-    uint32_t i;
     CURLcode result;
 
     Curl_pollset_init(&ps);
-    for(i = 0; i < CURL_PTRARRAY_COUNT(&cshutdn->conns); ++i) {
-      conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
+    for(e = Curl_llist_head(&cshutdn->list); e; e = Curl_node_next(e)) {
+      conn = Curl_node_elem(e);
       Curl_pollset_reset(&ps);
-      Curl_attach_connection(admin, conn, FALSE);
-      result = Curl_conn_adjust_pollset(admin, conn, &ps);
-      Curl_detach_connection(admin);
+      Curl_attach_connection(data, conn);
+      result = Curl_conn_adjust_pollset(data, conn, &ps);
+      Curl_detach_connection(data);
 
       if(!result)
         need += Curl_waitfds_add_ps(cwfds, &ps);
@@ -573,23 +530,23 @@ unsigned int Curl_cshutdn_add_waitfds(struct cshutdn *cshutdn,
 }
 
 CURLcode Curl_cshutdn_add_pollfds(struct cshutdn *cshutdn,
-                                  struct Curl_easy *admin,
+                                  struct Curl_easy *data,
                                   struct curl_pollfds *cpfds)
 {
   CURLcode result = CURLE_OK;
 
-  if(CURL_PTRARRAY_COUNT(&cshutdn->conns)) {
+  if(Curl_llist_head(&cshutdn->list)) {
+    struct Curl_llist_node *e;
     struct easy_pollset ps;
     struct connectdata *conn;
-    uint32_t i;
 
     Curl_pollset_init(&ps);
-    for(i = 0; i < CURL_PTRARRAY_COUNT(&cshutdn->conns); ++i) {
-      conn = CURL_PTRARRAY_GET(&cshutdn->conns, i);
+    for(e = Curl_llist_head(&cshutdn->list); e; e = Curl_node_next(e)) {
+      conn = Curl_node_elem(e);
       Curl_pollset_reset(&ps);
-      Curl_attach_connection(admin, conn, FALSE);
-      result = Curl_conn_adjust_pollset(admin, conn, &ps);
-      Curl_detach_connection(admin);
+      Curl_attach_connection(data, conn);
+      result = Curl_conn_adjust_pollset(data, conn, &ps);
+      Curl_detach_connection(data);
 
       if(!result)
         result = Curl_pollfds_add_ps(cpfds, &ps);
