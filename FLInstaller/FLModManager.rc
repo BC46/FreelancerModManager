@@ -288,7 +288,7 @@ END
 // RT_MANIFEST
 //
 
-IDR_MANIFEST            RT_MANIFEST             "res\\FLModManager.manifest"
+//IDR_MANIFEST            RT_MANIFEST             "res\\FLModManager.manifest"
 
 /////////////////////////////////////////////////////////////////////////////
 //

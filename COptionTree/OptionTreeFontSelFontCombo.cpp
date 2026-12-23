@@ -37,7 +37,9 @@ static char THIS_FILE[] = __FILE__;
 COptionTreeFontSelFontCombo::COptionTreeFontSelFontCombo()
 {
 	// Initialize variables
-	m_bmpTrueType.LoadBitmap(AFX_IDB_TRUETYPE);
+	// AFX_IDB_TRUETYPE does not exist in 2010, but we don't use it,
+	// so never mind.
+	m_bmpTrueType.LoadBitmap(/*AFX_IDB_TRUETYPE*/32384);
 	_AfxInitMaskFromBitmap(&m_bmpTrueType, &m_bmpMask);
 }
 
