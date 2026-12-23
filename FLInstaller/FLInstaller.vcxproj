@@ -419,7 +419,7 @@
     <ResourceCompile Include="..\COptionTree\CommonRes.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\libcurl\lib\libcurl.vcxproj">
+    <ProjectReference Include="..\libcurl\libcurl.vcxproj">
       <Project>{87ee9da4-de1e-4448-8324-183c98dca588}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
