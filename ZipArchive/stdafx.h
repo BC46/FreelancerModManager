@@ -28,6 +28,10 @@
 #define ZIPINLINE
 #endif
 
+#ifndef _WIN32_WINNT		// Allow use of features specific to Windows NT 4 or later.
+#define _WIN32_WINNT 0x0501		// Change this to the appropriate value to target Windows 98 and Windows 2000 or later.
+#endif
+
 #if _MSC_VER >= 1300
 #define ZIP_ULONGLONG ULONGLONG
 #define ZIP_LONGLONG LONGLONG
