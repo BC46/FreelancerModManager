@@ -96,3 +96,5 @@ obj/x86/
 .vs/
 
 *.sdf
+ipch/
+*.aps
