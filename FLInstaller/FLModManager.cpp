@@ -1,7 +1,7 @@
 // FLModManager.cpp : Defines the class behaviors for the application.
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -20,31 +20,12 @@
 #include "stdafx.h"
 #include "FLModManager.h"
 #include "FLModManagerDlg.h"
-#include "..\ZipArchive\ZipArchive.h"
-#include "Shlwapi.h"
-#include "IGRegistry.h"
 #include "MultiTimer.h"
-#include <Winuser.h>
+#include <curl/curl.h>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
-
-HMODULE LoadUnicowsProc(void);
-
-#ifdef _cplusplus
-extern "C" {
-#endif
-extern FARPROC _PfnLoadUnicows = (FARPROC) &LoadUnicowsProc;
-#ifdef _cplusplus
-}
-#endif
-
-
-HMODULE LoadUnicowsProc(void)
-{
-    return(LoadLibraryA("unicows.dll"));
-}
 
 
 // CFLModManagerApp
@@ -57,7 +38,8 @@ END_MESSAGE_MAP()
 // CFLModManagerApp construction
 
 CFLModManagerApp::CFLModManagerApp():
-AppRetVal(0)
+	CWinApp("Freelancer Mod Manager"),
+	AppRetVal(0)
 {
 	// TODO: add construction code here,
 	// Place all significant initialization in InitInstance
@@ -73,7 +55,7 @@ CFLModManagerApp theApp;
 
 BOOL CFLModManagerApp::InitInstance()
 {
-	if ( CSingleInstance::Create (_T("BB61ED5C-CFBC-4216-934D-7A1BF4F224B5"))== FALSE )
+	if (!CSingleInstance::Create("BB61ED5C-CFBC-4216-934D-7A1BF4F224B5"))
 		return FALSE;
 
 	// InitCommonControls() is required on Windows XP if an application
@@ -82,327 +64,252 @@ BOOL CFLModManagerApp::InitInstance()
 	InitCommonControls();
 	CWinApp::InitInstance();
 
-	free((void*)m_pszRegistryKey);
 	//Change the name of the .INI file.
-	//The CWinApp destructor will free the memory.
-	m_pszRegistryKey=_tcsdup(_T("Freelancer Mod Manager"));
+	SetRegistryKey("Freelancer Mod Manager");
 
-	HANDLE hMutex = CreateMutex(NULL,FALSE,"Local\\FLMM");
-	if(GetLastError() == ERROR_ALREADY_EXISTS)
+	CreateMutex(NULL,FALSE,"Local\\FLMM");
+	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{
 		AfxMessageBox("Another instance of Freelancer Mod Manager is running.\n\nClick 'OK' once you've closed all other instances of FLMM.");
 	}
 
+	curl_global_init(CURL_GLOBAL_ALL);
 
+	char buf[MAX_PATH];
+	GetModuleFileName(NULL,buf,MAX_PATH);
+	AppDir = buf;
+	AppDir.Truncate(AppDir.ReverseFind('\\')+1);
+	SetCurrentDirectory(AppDir);
 
-	char buf[300];
-	CString tmp;
-	GetModuleFileName(NULL,buf,300);
-	tmp = buf;
-	int pos = tmp.ReverseFind('\\');
-	if(pos >= 0)
-	{
-		tmp = tmp.Left(pos);
-	}
-	SetCurrentDirectory(tmp.GetBuffer());
-	tmp.ReleaseBuffer();
-	AppDir = tmp;
+	dlg = new CFLModManagerDlg();
+	m_pMainWnd = dlg;
+	theDlg = dlg;
+	dlg->Create(IDD_FLMODMANAGER_DIALOG);
 
-	//int *iPtr = 0;
-	//*iPtr = 0;
-	/*
-	// alpha check, don't foget to remove!
-	DWORD nSize; 
-	char user_name[255]; 
-	char user_tmp[255];
-	strcpy (user_tmp,"G");
-	strcat (user_tmp,"n");
-	strcat (user_tmp,"R");
-	puts(user_tmp);
-	nSize = sizeof(user_name); 
-	GetUserName(user_name, &nSize);
-	//if(strcmp(user_name, user_tmp) == 0)
-//	{
-	*/
-		dlg = new CFLModManagerDlg();
-		m_pMainWnd = dlg;
-		theDlg = dlg;
-		dlg->Create(IDD_FLMODMANAGER_DIALOG);
-//	}
-/*
-	CFLModManagerDlg dlg;
-	m_pMainWnd = &dlg;
-	theDlg = &dlg;
-	INT_PTR nResponse = dlg.DoModal();
-	if (nResponse == IDOK)
-	{
-		// TODO: Place code here to handle when the dialog is
-		//  dismissed with OK
-	}
-	else if (nResponse == IDCANCEL)
-	{
-		// TODO: Place code here to handle when the dialog is
-		//  dismissed with Cancel
-	}
-
-	ReleaseMutex(hMutex);
-	TIMER_DUMP("FLMM_Log.txt", SORT_CALLORDER)
-*/
-	// Since the dialog has been closed, return FALSE so that we exit the
-	//  application, rather than start the application's message pump.
 	return TRUE;
 }
 
-void CFLModManagerApp::WakeUp (LPCTSTR aCommandLine ) const
+int CFLModManagerApp::ExitInstance()
 {
-   // Call parent class to handle the basic
-   // functionality, (set foreground)
-   CSingleInstance::WakeUp ( aCommandLine ) ;       
- 
-   // Process command line, for this sample send
-   // new command line to the dialog
-   if ( theDlg )
-   {
-		char *tmpchar = new char[501];
-		strcpy(tmpchar,aCommandLine);
+	CWinApp::ExitInstance();
+
+	curl_global_cleanup();
+
+	TIMER_DUMP("FLMM_log.txt", SORT_TIMES);
+	TIMER_DUMP_FILE("FLMM_log.txt", SORT_CALLORDER, FILE_APPEND);
+
+	return AppRetVal;
+}
+
+bool CFLModManagerApp::IsFreelancerRunning()
+{
+	CWnd *FLWindow = CWnd::FindWindow(_T("Freelancer"),NULL);
+	return FLWindow != NULL;
+}
+
+bool CFLModManagerApp::IsFLServerRunning()
+{
+	CWnd *FLWindow = CWnd::FindWindow(NULL, _T("FLServer - Version 1.0 Build 11 - FLServer"));
+	return FLWindow != NULL;
+}
+
+void CFLModManagerApp::WakeUp(LPCTSTR aCommandLine) const
+{
+	// Call parent class to handle the basic
+	// functionality (set foreground)
+	CSingleInstance::WakeUp(aCommandLine);
+
+	// Process command line, for this sample send
+	// new command line to the dialog
+	if (theDlg)
+	{
+		char* tmpchar = _strdup(aCommandLine);
 		theDlg->PostMessage(FLMM_PROCESSCMDLINE,(WPARAM)tmpchar,NULL);
-   }
+	}
 }
 
 void CreateNewDirectories(CString Path, bool MarkNewFolders)
 {
-	int pos1 = 0,pos2 = 0;
-	while(true)
-	{
-		pos1 = Path.Find("\\",pos1);
-		if(pos1 < 0)
-			break;
-		pos2 = Path.Find("\\",pos1+1);
-		if(pos2 < 0)
-			break;
+	int pos1, pos2;
 
-		if(!PathFileExists(Path.Left(pos2)))
+	pos1 = Path.ReverseFind('\\');
+	if (pos1 < 0 || PathFileExists(Path.Left(pos1)))
+		return;
+
+	bool created = false;
+	pos1 = Path.Find('\\');
+	while (true)
+	{
+		pos2 = Path.Find('\\', ++pos1);
+		if (pos2 < 0)
+			break;
+		pos1 = pos2;
+
+		CString path = Path.Left(pos2);
+		if (created || !PathFileExists(path))
 		{
-			CreateDirectory(Path.Left(pos2),NULL);
-			if(MarkNewFolders)
+			created = true;
+			CreateDirectory(path, NULL);
+			if (MarkNewFolders)
 			{
-				CFile myFile;
-				if(myFile.Open(Path.Left(pos2) + "\\autodeletefolder.flmmbak",CFile::modeCreate,NULL))
-					myFile.Close();
+				CloseHandle(CreateFile(path + "\\autodeletefolder.flmmbak",
+										GENERIC_WRITE, 0, NULL,
+										CREATE_NEW, FILE_ATTRIBUTE_HIDDEN,
+										NULL));
 			}
 		}
-		pos1++;
 	}
 }
 
-bool SHCopyFile(CString ExistingFile, CString NewFile, bool MarkNewFolders)
+void RemoveNewDirectories(CString Path)
 {
-	TIME_SCOPE("SHCopyFile");
+	CFileFind finder;
+	int pos;
 
+	CUIntArray seps;
+	pos = 0;
+	while (true)
+	{
+		pos = Path.Find('\\', pos);
+		if (pos < 0)
+			break;
+		seps.Add(pos++);
+	}
+	for (int i = seps.GetCount(); --i >= 0;)
+	{
+		Path.Truncate(seps[i]);
+		if (!PathFileExists(Path + "\\autodeletefolder.flmmbak"))
+			return;
+
+		BOOL bWorking = finder.FindFile(Path + "\\*");
+		while (bWorking)
+		{
+			bWorking = finder.FindNextFile();
+
+			if (finder.IsDots())
+				continue;
+
+			if (finder.GetFileName() != "autodeletefolder.flmmbak")
+				return;
+		}
+		finder.Close();
+
+		DeleteFile(Path + "\\autodeletefolder.flmmbak");
+		if (!RemoveDirectory(Path))
+		{
+			OutputDebugString("Unable to remove '" + Path + "'.\n");
+			return;
+		}
+	}
+}
+
+bool SHCopyFile(CString ExistingFile, CString NewFile, bool MarkNewFolders, bool HardLink)
+{
 	CreateNewDirectories(NewFile, MarkNewFolders);
-/*
-	SHFILEOPSTRUCT FileOp;
-	ZeroMemory ( &FileOp, sizeof ( FileOp ) );
-	if(theDlg != NULL)
-		FileOp.hwnd = theDlg->m_hWnd;
-	FileOp.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI;
-	FileOp.wFunc = FO_COPY;
 
-	FileOp.pFrom = new char[300];
-	memset((void*)FileOp.pFrom,0,300);
-	strcpy((char*)FileOp.pFrom,ExistingFile.GetBuffer());
-
-	FileOp.pTo = new char[300];
-	memset((void*)FileOp.pTo,0,300);
-	strcpy((char*)FileOp.pTo,NewFile.GetBuffer());
-
-	int RetVal = SHFileOperation(&FileOp);
-	delete[] FileOp.pFrom;
-	delete[] FileOp.pTo;
-*/
 	MakeReadOnly(NewFile,false);
-	TIMER_START("SHCopyFile_SHFileOperation")
-	bool RetBool = CopyFile(ExistingFile.GetBuffer(),NewFile.GetBuffer(),FALSE);
-	TIMER_STOP("SHCopyFile_SHFileOperation")
+
+	bool RetBool;
+	if (HardLink)
+	{
+		DeleteFile(NewFile);
+		RetBool = CreateHardLink(NewFile,ExistingFile,NULL);
+		if (!RetBool)
+			RetBool = CopyFile(ExistingFile,NewFile,FALSE);
+	}
+	else
+		RetBool = CopyFile(ExistingFile,NewFile,FALSE);
 
 	return RetBool;
 }
 
 bool SHMoveFile(CString ExistingFile, CString NewFile, bool MarkNewFolders)
 {
-	TIME_SCOPE("SHMoveFile");
-	SHFILEOPSTRUCT FileOp;
-	ZeroMemory ( &FileOp, sizeof ( FileOp ) );
-	if(theDlg != NULL)
-		FileOp.hwnd = theDlg->m_hWnd;
-	FileOp.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI;
-	FileOp.wFunc = FO_MOVE;
-
 	CreateNewDirectories(NewFile, MarkNewFolders);
 
-	FileOp.pFrom = new char[300];
-	memset((void*)FileOp.pFrom,0,300);
-	strcpy((char*)FileOp.pFrom,ExistingFile.GetBuffer());
-
-	FileOp.pTo = new char[300];
-	memset((void*)FileOp.pTo,0,300);
-	strcpy((char*)FileOp.pTo,NewFile.GetBuffer());
-
-	int RetVal = SHFileOperation(&FileOp);
-
-	delete[] FileOp.pFrom;
-	delete[] FileOp.pTo;
-	return RetVal == 0;
-}
-
-bool SHRenameFile(CString ExistingFile, CString NewFile)
-{
-	TIME_SCOPE("SHRenameFile");
-
-	CreateNewDirectories(NewFile);
-/*
 	SHFILEOPSTRUCT FileOp;
 	ZeroMemory ( &FileOp, sizeof ( FileOp ) );
-	if(theDlg != NULL)
+	if (theDlg != NULL)
 		FileOp.hwnd = theDlg->m_hWnd;
-	FileOp.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI;
-	FileOp.wFunc = FO_RENAME;
+	FileOp.fFlags = FOF_FILESONLY | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+	FileOp.wFunc = FO_MOVE;
 
-	FileOp.pFrom = new char[300];
-	memset((void*)FileOp.pFrom,0,300);
-	strcpy((char*)FileOp.pFrom,ExistingFile.GetBuffer());
+	ExistingFile += '\0';
+	FileOp.pFrom = ExistingFile;
 
-	FileOp.pTo = new char[300];
-	memset((void*)FileOp.pTo,0,300);
-	strcpy((char*)FileOp.pTo,NewFile.GetBuffer());
+	NewFile += '\0';
+	FileOp.pTo = NewFile;
 
-	int RetVal = SHFileOperation(&FileOp);
+	bool RetVal = !SHFileOperation(&FileOp);
 
-	delete[] FileOp.pFrom;
-	delete[] FileOp.pTo;
-*/
-	return MoveFile(ExistingFile.GetBuffer(), NewFile.GetBuffer());
+	if (RetVal)
+		RemoveNewDirectories(ExistingFile);
+
+	return RetVal;
+}
+
+bool SHRenameFile(CString ExistingFile, CString NewFile, bool MarkNewFolders)
+{
+	CreateNewDirectories(NewFile, MarkNewFolders);
+
+	bool RetVal = MoveFile(ExistingFile, NewFile);
+
+	if (RetVal)
+		RemoveNewDirectories(ExistingFile);
+
+	return RetVal;
 }
 
 bool SHDeleteFile(CString ExistingFile, bool UseShellFunction)
 {
-	TIME_SCOPE("SHDeleteFile");
-	
 	bool RetBool;
-	if(UseShellFunction)
+	if (UseShellFunction)
 	{
 		SHFILEOPSTRUCT FileOp;
 		ZeroMemory ( &FileOp, sizeof ( FileOp ) );
-		if(theDlg != NULL)
+		if (theDlg != NULL)
 			FileOp.hwnd = theDlg->m_hWnd;
-		FileOp.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI;
+		FileOp.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
 		FileOp.wFunc = FO_DELETE;
 
-		FileOp.pFrom = new char[300];
-		memset((void*)FileOp.pFrom, 0, 300);
-		strcpy((char*)FileOp.pFrom, ExistingFile.GetBuffer());
+		ExistingFile += '\0';
+		FileOp.pFrom = ExistingFile;
 
 		RetBool = !SHFileOperation(&FileOp);
-		delete[] FileOp.pFrom;
 	}
 	else
 	{
 		MakeReadOnly(ExistingFile,false);
-		RetBool = DeleteFile(ExistingFile.GetBuffer());
+		RetBool = DeleteFile(ExistingFile);
 	}
 
-	if(!RetBool)
-		return false;
+	if (RetBool)
+		RemoveNewDirectories(ExistingFile);
 
-	CFileFind finder;
-	CString tmp;
-	int pos = -1;
-	CString CurDir = ExistingFile;
-
-	LPSTR AppPath = new char[300];
-	GetCurrentDirectory(300,AppPath);
-
-	while(true)
-	{
-		bool DeleteFolder = false;
-
-		pos = CurDir.ReverseFind('\\');
-		if(pos < 0)
-			break;
-		CurDir = CurDir.Left(pos);
-		SetCurrentDirectory(CurDir.GetBuffer());
-		BOOL bWorking = finder.FindFile("*.*");
-
-		while (bWorking)
-		{
-			bWorking = finder.FindNextFile();
-
-			// skip . and .. files; otherwise, we'd
-			// recur infinitely!
-			if (finder.IsDots())
-				continue;
-			// if it's a directory, recursively search it
-			else if (finder.IsDirectory())
-			{
-				DeleteFolder = false;
-				break;
-			}
-			else if(finder.GetFileName() == "autodeletefolder.flmmbak")
-			{
-				DeleteFolder = true;
-			}
-			else
-			{
-				DeleteFolder = false;
-				break;
-			}
-		}
-
-		finder.Close();
-
-		if(DeleteFolder)
-		{
-			SetCurrentDirectory(theApp.AppDir.GetBuffer());
-			int tmp2 = MAX_PATH;
-			tmp = CurDir + "\\autodeletefolder.flmmbak";
-			DeleteFile(tmp.GetBuffer());
-			if(!RemoveDirectory(CurDir.GetBuffer()))
-				OutputDebugString("Unable to remove a directory\n");
-		}
-		else
-			break;
-	}
-
-	if(AppPath)
-	{
-		SetCurrentDirectory(AppPath);
-		delete AppPath;
-	}
-
-	return true;
+	return RetBool;
 }
 
 void MakeReadOnly(CString Filename,bool ReadOnly)
 {
 	CFileStatus status;
-	CFile::GetStatus(Filename.GetBuffer(), status);
+	CFile::GetStatus(Filename, status);
 
-	if(ReadOnly)
+	if (ReadOnly)
 	{
-		if(status.m_attribute & 0x01)
+		if (status.m_attribute & 0x01)
 			return;
 		status.m_attribute |= 0x01;
 	}
 	else
 	{
-		if(!(status.m_attribute & 0x01))
+		if (!(status.m_attribute & 0x01))
 			return;
 		status.m_attribute &= ~0x01;
 	}
 
 	try
 	{
-		CFile::SetStatus(Filename.GetBuffer(), status);
+		CFile::SetStatus(Filename, status);
 	}
 	catch(CFileException *pEx)
 	{
@@ -415,7 +322,7 @@ bool IsReadOnly(CString Filename)
 {
 	CFileStatus status;
 
-	CFile::GetStatus(Filename.GetBuffer(),status );
+	CFile::GetStatus(Filename,status );
 
 	return status.m_attribute & 0x01;
 }
@@ -424,7 +331,7 @@ bool FilesEqual(CString filename1, CString filename2)
 {
 	CFileStatus status1, status2;
 
-	if(!CFile::GetStatus(filename1.GetBuffer(), status1) || !CFile::GetStatus(filename2.GetBuffer(), status2))
+	if (!CFile::GetStatus(filename1, status1) || !CFile::GetStatus(filename2, status2))
 		return false;
 
 	return status1.m_mtime == status2.m_mtime;
@@ -435,44 +342,49 @@ bool IsDirectoryEmpty(CString Path)
 	bool Empty = true;
 	CFileFind finder;
 
-	LPSTR AppPath = new char[300];
-	GetCurrentDirectory(300,AppPath);
-
-	SetCurrentDirectory(Path.GetBuffer());
-
-	BOOL bWorking = finder.FindFile("*.*");
+	BOOL bWorking = finder.FindFile(Path + "\\*");
 	while (bWorking)
 	{
 		bWorking = finder.FindNextFile();
 
-		// skip . and .. files; otherwise, we'd
-		// recur infinitely!
-		if (finder.IsDots())
-			continue;
-		else
-		{
-			Empty = false;
-			break;
-		}
+		if (!finder.IsDots())
+			return false;
 	}
-	finder.Close();
-
-	SetCurrentDirectory(AppPath);
-	delete AppPath;
-
-	return Empty;
+	return true;
 }
 
 bool CompareStringArrays(CStringArray &SA1, CStringArray &SA2)
 {
-	if(SA1.GetCount() != SA2.GetCount())
+	if (SA1.GetCount() != SA2.GetCount())
 		return false;
 
-	for(int i=0;i<SA1.GetCount();i++)
-		if(SA1[i] != SA2[i])
+	for (int i=0;i<SA1.GetCount();i++)
+		if (SA1[i].CompareNoCase(SA2[i]) != 0)
 			return false;
 
 	return true;
+}
+
+void SortStringArray(CStringArray& SA)
+{
+	// This was originally a bubble sort, which was fine for the small number of
+	// resource DLLs and scripts, but I now sort the entire mod file list, so
+	// switch to a Shell sort.
+	for (int h = SA.GetCount(); h > 1;)
+	{
+		h = (h < 5) ? 1 : (h * 5 - 1) / 11;
+		for (int i = h; i < SA.GetCount(); i++)
+		{
+			CString tmp = SA[i];
+			int j = i;
+			while (j >= h && tmp.CompareNoCase(SA[j-h]) < 0)
+			{
+				SA[j] = SA[j-h];
+				j -= h;
+			}
+			SA[j] = tmp;
+		}
+	}
 }
 
 CString ItoCS(int Int)
@@ -489,30 +401,44 @@ CString DtoCS(double D)
 	return Tmp;
 }
 
-int CFLModManagerApp::ExitInstance()
+int ToInt(const CString& String)
 {
-	CWinApp::ExitInstance();
-
-	return AppRetVal;
+	return atoi(String);
 }
 
-bool CFLModManagerApp::IsFreelancerRunning()
+double ToDouble(const CString& String)
 {
-	CWnd *FLWindow = CWnd::FindWindow(_T("Freelancer"),NULL);
-	if(FLWindow)
+	return atof(String);
+}
+
+int CountFileLines(const CString& FileName)
+{
+	CFile myFile;
+	if (!myFile.Open(FileName, CFile::modeRead | CFile::shareDenyNone))
+		return 0;
+
+	int size = (int)myFile.GetLength();
+	if (size == 0)
 	{
-		//WINDOWINFO WI;
-		//WI.cbSize = sizeof(WINDOWINFO);
-		//FLWindow->GetWindowInfo(&WI);
-		
-		return true;
+		myFile.Close();
+		return 0;
 	}
+	
+	char* buf = new char[size];
+	myFile.Read(buf, size);
+	myFile.Close();
 
-	return false;
-}
-
-bool CFLModManagerApp::IsFLServerRunning()
-{
-	CWnd *FLWindow = CWnd::FindWindow(NULL, _T("FLServer - Version 1.0 Build 11 - FLServer"));
-	return FLWindow != NULL;
+	int lines = 0;
+	char* start = buf;
+	char* bufend = buf+size;
+	while (true)
+	{
+		lines++;
+		char* nl = (char*)memchr(start, '\n', bufend - start);
+		if (nl == NULL || ++nl >= bufend)
+			break;
+		start = nl;
+	}
+	delete[] buf;
+	return lines;
 }

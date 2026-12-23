@@ -135,7 +135,7 @@ END_MESSAGE_MAP()
 
 void CHyperLink::OnClicked()
 {
-	if(m_strURL.GetLength() <= 0)
+	if(m_strURL.IsEmpty())
 	{
 		CWnd *pParent;
 		pParent = GetParent();

@@ -1,8 +1,8 @@
 Microsoft Visual Studio Solution File, Format Version 11.00
 # Visual Studio 2010
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FLModManager", "FLInstaller.vcxproj", "{D4F57027-B5A2-4274-8139-F51DE1C3706C}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FLInstaller", "FLInstaller.vcxproj", "{D4F57027-B5A2-4274-8139-F51DE1C3706C}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ZipArchive", "..\ZipArchive\ZipArchive.vcxproj", "{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ZipArchive", "..\ZipArchive\ZipArchive.vcxproj", "{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -38,26 +38,26 @@ Global
 		{D4F57027-B5A2-4274-8139-F51DE1C3706C}.Unicode Release|Win32.Build.0 = Release|Win32
 		{D4F57027-B5A2-4274-8139-F51DE1C3706C}.Unicode Static Release|Win32.ActiveCfg = Release|Win32
 		{D4F57027-B5A2-4274-8139-F51DE1C3706C}.Unicode Static Release|Win32.Build.0 = Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Debug Unicode|Win32.ActiveCfg = Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Debug Unicode|Win32.Build.0 = Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Debug|Win32.ActiveCfg = Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Debug|Win32.Build.0 = Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Release Unicode|Win32.ActiveCfg = Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Release Unicode|Win32.Build.0 = Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Release|Win32.ActiveCfg = Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Release|Win32.Build.0 = Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Static Debug|Win32.ActiveCfg = Static Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Static Debug|Win32.Build.0 = Static Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Static Release|Win32.ActiveCfg = Static Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Static Release|Win32.Build.0 = Static Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Template|Win32.ActiveCfg = Unicode Static Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Template|Win32.Build.0 = Unicode Static Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Debug|Win32.ActiveCfg = Unicode Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Debug|Win32.Build.0 = Unicode Debug|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Release|Win32.ActiveCfg = Unicode Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Release|Win32.Build.0 = Unicode Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Static Release|Win32.ActiveCfg = Unicode Static Release|Win32
-		{4CD3FE14-BDCE-4C4C-8EAC-40E873441C05}.Unicode Static Release|Win32.Build.0 = Unicode Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Debug Unicode|Win32.ActiveCfg = Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Debug Unicode|Win32.Build.0 = Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Debug|Win32.ActiveCfg = Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Debug|Win32.Build.0 = Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Release Unicode|Win32.ActiveCfg = Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Release Unicode|Win32.Build.0 = Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Release|Win32.ActiveCfg = Release MFC MT|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Release|Win32.Build.0 = Release MFC MT|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Static Debug|Win32.ActiveCfg = Static Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Static Debug|Win32.Build.0 = Static Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Static Release|Win32.ActiveCfg = Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Static Release|Win32.Build.0 = Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Template|Win32.ActiveCfg = Unicode Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Template|Win32.Build.0 = Unicode Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Debug|Win32.ActiveCfg = Unicode Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Debug|Win32.Build.0 = Unicode Debug|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Release|Win32.ActiveCfg = Unicode Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Release|Win32.Build.0 = Unicode Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Static Release|Win32.ActiveCfg = Unicode Static Release|Win32
+		{A51CF340-B0EA-4C9B-A2FA-4D7487692EF5}.Unicode Static Release|Win32.Build.0 = Unicode Static Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

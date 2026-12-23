@@ -85,23 +85,22 @@ CAPTION "About Freelancer Mod Manager"
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
     ICON            IDR_MAINFRAME,IDC_STATIC,14,15,20,20
-    LTEXT           "Freelancer Mod Manager v1.5 beta 1",IDC_STATIC,40,10,
+    LTEXT			"Freelancer Mod Manager v2.00",IDC_STATIC,40,10,
                     131,8,SS_NOPREFIX
-    LTEXT           "By Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner",
-                    IDC_STATIC,51,25,162,8
+    LTEXT           "By Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner / Jason ""Adoxa"" Hood",
+                    IDC_STATIC,51,25,235,8
     DEFPUSHBUTTON   "OK",IDOK,283,7,50,14,WS_GROUP
-    LTEXT           "Uses the ZipArchive library by Tadeusz Dracz, CHyperLink by Chris Maunder, CButtonST by Davide Calabro, Splasher by PJ Naughter, ResizableLib by Paolo Messina, CSingleInstance by Justin Hallet, COptionTree by Matthew R. Miller, and LZMA SDK by Igor Pavlov",
-                    IDC_STATIC,24,57,302,25
-    LTEXT           "Incorporates the BINI decompressor v1.1 code by Mario ""HCl"" Brito",
-                    IDC_STATIC,24,86,216,8
     GROUPBOX        "Credits",IDC_STATIC,18,46,315,104
+	LTEXT			"Uses CHyperLink by Chris Maunder, CButtonST by Davide Calabro, Splasher by PJ Naughter, ResizableLib by Paolo Messina, CSingleInstance by Justin Hallet, and COptionTree by Matthew R. Miller.",
+                    IDC_STATIC,24,57,302,25
+	LTEXT			"Uses the ZipArchive library by Tadeusz Dracz, LZMA SDK by Igor Pavlov, UnRAR by Alexander L. Roshal, and libcurl by Daniel Stenberg et al.",
+                    IDC_STATIC,24,86,302,17
+    LTEXT           "Incorporates the BINI decompressor v1.1 code by Mario ""HCl"" Brito.",
+                    IDC_STATIC,24,107,220,8
     LTEXT           "Splash screen by Paul H, and icons by Nightshade!",
-                    IDC_STATIC,24,98,162,8
+                    IDC_STATIC,24,119,162,8
     LTEXT           "Thanks to anttch360, Reynen, and many others for all the help they've given me finding bugs!",
-                    IDC_STATIC,24,110,302,8
-    LTEXT           "Above all, I'd like to thank   esus, who gave me my abilities and through whom all things are possible!",
-                    IDC_STATIC,24,125,253,17
-    LTEXT           "Jesus,",IDC_JESUS,109,125,22,9
+                    IDC_STATIC,24,131,302,8
     GROUPBOX        "Donations",IDC_STATIC,18,155,315,103
     LTEXT           "Though FLMM is (and always will be) completely free, I do accept and appreciate donations. It doesn't matter how little or how much money you give; I even enjoy postcards :)",
                     IDC_STATIC,24,167,301,17
@@ -118,7 +117,7 @@ IDD_FLMODMANAGER_DIALOG DIALOGEX 0, 0, 470, 290
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_MINIMIZEBOX | WS_POPUP | 
     WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
-CAPTION "Freelancer Mod Manager v1.5 beta 1"
+CAPTION "Freelancer Mod Manager v2.00"
 MENU IDR_MENU1
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
@@ -131,7 +130,7 @@ BEGIN
                     ES_READONLY | WS_VSCROLL
     LTEXT           "Log:",IDC_LOGLABEL,5,207,17,8
     LTEXT           "Author(s):",IDC_STATIC,14,20,34,8
-    LTEXT           "",IDC_AUTHORS,50,20,105,26
+    LTEXT           "",IDC_AUTHORS,50,20,105,25
     LTEXT           "Description:",IDC_STATIC,15,46,39,8
     EDITTEXT        IDC_DESCRIPTION,14,55,143,124,ES_MULTILINE | ES_READONLY | 
                     WS_VSCROLL
@@ -151,16 +150,18 @@ BEGIN
                     295,279,142,8
 END
 
-IDD_PROGRESS DIALOGEX 0, 0, 252, 46
+IDD_PROGRESS DIALOGEX 0, 0, 252, 69
 STYLE DS_SETFONT | DS_MODALFRAME | DS_SETFOREGROUND | DS_FIXEDSYS | 
     DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION
 EXSTYLE WS_EX_TOPMOST
-CAPTION "Unzipping mod..."
+CAPTION "Extracting mod..."
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    CONTROL         "",IDC_UNZIPPROGRESS,"msctls_progress32",WS_BORDER,7,25,
+    LTEXT           "Static",IDC_INFO,7,7,238,17
+    CONTROL         "",IDC_UNZIPPROGRESS,"msctls_progress32",WS_BORDER,7,27,
                     238,14
-    LTEXT           "Static",IDC_INFO,7,7,238,15
+	LTEXT			"",IDC_PROGRESSTEXT,7,51,178,8
+    PUSHBUTTON      "Cancel",IDCANCEL,195,48,50,14
 END
 
 IDD_MODOPTIONS DIALOGEX 0, 0, 395, 217
@@ -177,7 +178,7 @@ END
 IDD_INFODLG DIALOGEX 0, 0, 306, 187
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | 
     WS_SYSMENU
-CAPTION "Mod Information Dialog"
+CAPTION "Mod Information"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     PUSHBUTTON      "No",IDCANCEL,187,166,50,14
@@ -195,8 +196,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,5,0,0
- PRODUCTVERSION 1,5,0,0
+ FILEVERSION 2,0,0,0
+ PRODUCTVERSION 2,0,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -211,13 +212,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "by Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner"
-            VALUE "FileDescription", "Freelancer Mod Manager main executeable"
-            VALUE "FileVersion", "1.5 beta 1"
+            VALUE "CompanyName", "by Matthew ""IGx89"" Lieder / Kevin ""Crazy"" Köllner / Jason ""Adoxa"" Hood"
+            VALUE "FileDescription", "Freelancer Mod Manager"
+			VALUE "FileVersion", "2.00"
             VALUE "InternalName", "FLModManager.exe"
             VALUE "OriginalFilename", "FLModManager.exe"
             VALUE "ProductName", "Freelancer Mod Manager"
-            VALUE "ProductVersion", "1.5 beta 1"
+			VALUE "ProductVersion", "2.00"
         END
     END
     BLOCK "VarFileInfo"
@@ -288,7 +289,7 @@ END
 // RT_MANIFEST
 //
 
-//IDR_MANIFEST            RT_MANIFEST             "res\\FLModManager.manifest"
+IDR_MANIFEST            RT_MANIFEST             "res\\FLModManager.manifest"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -308,15 +309,18 @@ BEGIN
     BEGIN
         MENUITEM "&Show splash screen at startup", 
                                                 ID_OPTIONS_SHOWSPLASHSCREEN
-        MENUITEM "&Close FLMM when launching Freelancer or FLServer", 151
+		MENUITEM "&Close FLMM when launching Freelancer or FLServer",
+												ID_OPTIONS_CLOSEFLMMWHENLAUNCHINGFREELANCERORFLSERVER
         MENUITEM "Make modified files &read-only when a mod is activated (prevents tampering)", 
-                                                150
+												ID_OPTIONS_MAKEMODIFIEDFILESREADONLY
         MENUITEM "&Automatically move saved games to different folders", 
                                                 ID_OPTIONS_AUTOMATICALLYMOVESAVEDGAMES
 
         MENUITEM "R&emember size of dialog",    ID_OPTIONS_ENABLESAVERESTORE
         MENUITEM "Enable caching (faster activation of mods that support it)", 
-                                                ID_OPTIONS_ENABLEMODCACHING
+												ID_OPTIONS_ENABLEMODCACHING
+		MENUITEM "Enable linking (hardlink files instead of copying)",
+												ID_OPTIONS_ENABLELINKING
         MENUITEM "Check for mod updates on activating", 
                                                 ID_OPTIONS_CHECKFORMODUPDATESONACTIVATING
 
@@ -332,7 +336,7 @@ BEGIN
 
             MENUITEM "&Activated mod",              ID_CHANGECOLORS_ACTIVATEDMOD
 
-            MENUITEM "&Possibly incompatible mod",  161
+			MENUITEM "&Possibly incompatible mod",  ID_CHANGECOLORS_POSSIBLYINCOMPATIBLEMOD
             MENUITEM "&Incompatible mod",           ID_CHANGECOLORS_INCOMPATIBLEMOD
 
         END
@@ -348,12 +352,12 @@ BEGIN
         MENUITEM "Open &saved game folder\tCtrl-S", 
                                                 ID_TOOLS_OPENSAVEDGAMEFOLDER
         MENUITEM SEPARATOR
-        MENUITEM "Create &version.xml\tCtrl-V", ID_TOOLS_CREATEVERSIONXML
+        MENUITEM "Create &update\tCtrl-V",		ID_TOOLS_CREATEVERSIONXML
         MENUITEM SEPARATOR
-        MENUITEM "Reloadmods\tF5",              ID_TOOLS_RELOADMODS
+        MENUITEM "Reload mods\tF5",             ID_TOOLS_RELOADMODS
         MENUITEM "&Restore backups\tCtrl-R",    ID_TOOLS_RESTOREBACKUPS
         MENUITEM "&Clear mod cache\tCtrl-C",    ID_TOOLS_CLEARMODCACHE
-        MENUITEM "&Erase Log\tCtrl-E",          ID_TOOLS_ERASELOG
+        MENUITEM "&Erase log\tCtrl-E",          ID_TOOLS_ERASELOG
         MENUITEM "&Delete Autosave (might fix startup crash)", 
                                                 ID_TOOLS_DELETEAUTOSAVE
     END
@@ -365,7 +369,7 @@ BEGIN
                                                 ID_HELP_HOWDOIMAKEAMODWORKWITHFLMM
 
         MENUITEM SEPARATOR
-        MENUITEM "&Check for new version\\more official mods", 
+		MENUITEM "&Check for new version/more official mods",
                                                 ID_HELP_CHECKFORNEWVERSION
         MENUITEM SEPARATOR
         MENUITEM "&About/Donation info",        ID_HELP_ABOUT

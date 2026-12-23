@@ -62,18 +62,15 @@ const int StackColumns = 4;		// Number of columns in stack dump.
 // lstrrchr (avoid the C Runtime )
 static TCHAR * lstrrchr(LPCTSTR string, int ch)
 {
-	TCHAR *start = (TCHAR *)string;
+	TCHAR *found = NULL;
 
-	while (*string++)                       /* find end of string */
-		;
-											/* search towards front */
-	while (--string != start && *string != (TCHAR) ch)
-		;
-
-	if (*string == (TCHAR) ch)                /* char found ? */
-		return (TCHAR *)string;
-
-	return NULL;
+	while (*string) 						/* find end of string */
+	{
+		if (*string == (TCHAR) ch)			/* searching as we go */
+			found = (TCHAR *)string;
+		++string;
+	}
+	return found;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

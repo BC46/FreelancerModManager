@@ -1,13 +1,28 @@
+// Freelancer Mod Manager
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
+// 
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+// 
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+// 
+// You should have received a copy of the GNU General Public License
+// along with this program; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "stdafx.h"
 #include "bini.h"
 
 union			// data being read from file, interpreted as...
 {
-  char c[8];	// ... a char (or chars) ...
+  char c[4];	// ... a char (or chars) ...
   int i;		// ... an integer ...
-  float f;	// ... a single percision floating point number ...
-  double d;	// ... a double percision floating point number ...
+  float f;		// ... a single precision floating point number ...
 } data;
 
 int file_size;
@@ -15,8 +30,7 @@ char * table;
 
 int Bini(CString FileName, CString OutputFileName)
 {
-	FILE * f = fopen (FileName.GetBuffer(), "rb");
-	FileName.ReleaseBuffer();
+	FILE * f = fopen (FileName, "rb");
 
 	if (!f)
 	{
@@ -29,13 +43,12 @@ int Bini(CString FileName, CString OutputFileName)
 	file_size = ftell(f);
 	fseek(f, 0, SEEK_SET);
 
-
 	// BINI
 	fread (&data, 4, 1, f);
 
 	if ( memcmp(data.c, "BINI", 4) )
 	{
-		//MessageBox(NULL,"Error: this doesn't appear to be a FreeLancer compressed INI\n","Error",MB_OK);
+		//MessageBox(NULL,"Error: this doesn't appear to be a Freelancer compressed INI\n","Error",MB_OK);
 		fclose(f);
 		return 3;
 	}
@@ -44,16 +57,12 @@ int Bini(CString FileName, CString OutputFileName)
 	fread (&data, 4, 1, f);
 	if ( data.i != 1 )
 	{
-		MessageBox(NULL,"Error: this doesn't appear to be a FreeLancer compressed INI (2)\n","BINI error",MB_OK);
+		MessageBox(NULL,"Error: unsupported version of Freelancer compressed INI.\n","BINI error",MB_OK);
 		fclose(f);
 		return 4;
 	}
 
-	char tmp[300];
-	strcpy(tmp,OutputFileName.GetBuffer());
-	OutputFileName.ReleaseBuffer();
-	FILE * out = fopen (tmp, "wt");
-	//OutputFileName.ReleaseBuffer();
+	FILE * out = fopen (OutputFileName, "wt");
 	if (!out)
 	{
 		fclose(f);
@@ -91,13 +100,7 @@ int Bini(CString FileName, CString OutputFileName)
 			fread (&entry_string_offset, 2, 1, f);
 			fread (&entry_length, 1, 1, f);
 
-			// old code:
-			//fprintf (out, "%s = ", table + entry_string_offset);
-			// new code: revision 1
-			if (entry_length == 0)	
-				fprintf (out, "%s\n", table + entry_string_offset);
-			else
-				fprintf (out, "%s = ", table + entry_string_offset);
+			fprintf (out, "%s", table + entry_string_offset);
 
 			// process all values on this entry
 			for (int value = 0; value < entry_length; value ++)
@@ -107,14 +110,23 @@ int Bini(CString FileName, CString OutputFileName)
 				fread (&value_type, 1, 1, f);
 				fread (&data, 4, 1, f);
 
+				if (value == 0)
+					fprintf (out, " = ");
+				else
+					fprintf (out, ", ");
+
 				switch (value_type)
 				{
+				case 0:  // bool
+					fprintf (out, data.i ? "true" : "false");
+					break;
+
 				case 1:  // int
 					fprintf (out, "%d", data.i);
 					break;
 
 				case 2:  // float
-					fprintf (out, "%f", data.f);
+					fprintf (out, "%.7g", data.f);
 					break;
 
 				case 3:  // string
@@ -122,28 +134,22 @@ int Bini(CString FileName, CString OutputFileName)
 					break;
 
 				default:
-					char tmp[300];
-					sprintf (tmp,"Unrecognized type %d at %d\n", value_type, ftell(f) - 5);
+					char tmp[48];
+					sprintf (tmp,"Unrecognized type %d at %d.", value_type, ftell(f) - 5);
 					MessageBox(NULL,tmp,"BINI error",MB_OK);
-					getchar();
 					fclose(f);
 					fclose(out);
 					free (table);
 					return -1;
 				}
-
-				if (value == entry_length - 1)
-					fprintf (out, "\n");
-				else
-					fprintf (out, ", ");
 			}
+			fprintf (out, "\n");
 		}
 		fprintf (out, "\n");
 	}
 
 	fclose (f);
-	if(out)
-		fclose(out);
+	fclose(out);
 	free (table);
 	return 0;
 }

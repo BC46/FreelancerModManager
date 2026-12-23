@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -48,7 +48,7 @@ public:
 	bool DeleteKey(CString KeyName);
 	bool DeleteValue(CString ValueName);
 	bool KeyExists(CString KeyName);
-	bool ReadString(CString ValueName, CString &Value, DWORD MaxLength = 200);
+	bool ReadString(CString ValueName, CString &Value);
 	bool WriteString(CString ValueName, CString Value);
 	bool ReadInt(CString ValueName, int *Value);
 	bool WriteInt(CString ValueName, int Value);
@@ -56,6 +56,9 @@ public:
 	bool WriteDWORD(CString ValueName, DWORD Value);
 	bool ReadBool(CString ValueName, BOOL *Value);
 	bool WriteBool(CString ValueName, BOOL Value);
+	bool ReadBool(CString ValueName, bool *Value);
+	bool ReadStringArray(CString ValueName, CStringArray &Value);
+	bool WriteStringArray(CString ValueName, const CStringArray &Value);
 	bool DownLevel(CString SubKey,bool CreateKeyIfNonExistent = false);
 	CIGRegistry(HKEY RootKey = HKEY_LOCAL_MACHINE, CString FirstSubKey = "Software", bool WriteAccess = true);
 #endif

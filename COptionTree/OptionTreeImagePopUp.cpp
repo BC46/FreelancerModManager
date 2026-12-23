@@ -420,7 +420,8 @@ void COptionTreeImagePopUp::OnPaint()
 void COptionTreeImagePopUp::OnMouseMove(UINT nFlags, CPoint point) 
 {
 	// Hit test
-	for (int i = 0; i < m_pImageList->GetImageCount(); i++)
+	int i;
+	for (i = 0; i < m_pImageList->GetImageCount(); i++)
 	{
 		if (m_rcRectangles.GetAt(i).PtInRect(point))
 		{

@@ -1,7 +1,7 @@
 // ProgressDlg.cpp : implementation file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -39,11 +39,46 @@ void CProgressDlg::DoDataExchange(CDataExchange* pDX)
 	CDialog::DoDataExchange(pDX);
 	DDX_Control(pDX, IDC_UNZIPPROGRESS, ProgressCtrl);
 	DDX_Control(pDX, IDC_INFO, InfoCtrl);
+	DDX_Control(pDX, IDC_PROGRESSTEXT, ProgressText);
 }
 
 
 BEGIN_MESSAGE_MAP(CProgressDlg, CDialog)
+	ON_WM_TIMER()
 END_MESSAGE_MAP()
 
 
 // CProgressDlg message handlers
+void CProgressDlg::OnCancel()
+{
+	cancelled = true;
+}
+
+BOOL CProgressDlg::OnInitDialog()
+{
+	CDialog::OnInitDialog();
+
+	cancelled = finished = false;
+	SetTimer(1, 100, 0);
+
+	return TRUE;
+}
+
+BOOL CProgressDlg::DestroyWindow()
+{
+	KillTimer(1);
+
+	return CDialog::DestroyWindow();
+}
+
+void CProgressDlg::OnTimer(UINT_PTR nIDEvent)
+{
+	if (nIDEvent == 1)
+	{
+		if (finished)
+			EndDialog((cancelled) ? IDCANCEL : IDOK);
+		return;
+	}
+
+	CDialog::OnTimer(nIDEvent);
+}

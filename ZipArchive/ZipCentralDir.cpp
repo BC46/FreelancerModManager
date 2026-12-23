@@ -1,151 +1,187 @@
-///////////////////////////////////////////////////////////////////////////////
-// $Workfile: ZipCentralDir.cpp $
-// $Archive: /ZipArchive/ZipCentralDir.cpp $
-// $Date: 02-04-01 3:13 $ $Author: Tadeusz Dracz $
 ////////////////////////////////////////////////////////////////////////////////
 // This source file is part of the ZipArchive library source distribution and
-// is Copyright 2000-2003 by Tadeusz Dracz (http://www.artpol-software.com/)
+// is Copyrighted 2000 - 2010 by Artpol Software - Tadeusz Dracz
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
 // as published by the Free Software Foundation; either version 2
 // of the License, or (at your option) any later version.
 // 
-// For the licensing details see the file License.txt
+// For the licensing details refer to the License.txt file.
+//
+// Web Site: http://www.artpol-software.com
 ////////////////////////////////////////////////////////////////////////////////
 
 
 #include "stdafx.h"
+//#include <string>
 #include "ZipCentralDir.h"
 #include "ZipArchive.h"
 #include "ZipFileMapping.h"
 #include "ZipPlatform.h"
+#include "BytesWriter.h"
 
 
-#define CENTRALDIRSIZE	22
+#define CENTRAL_DIR_END_SIZE	22
 
-//////////////////////////////////////////////////////////////////////
-// Construction/Destruction
+// needed also for checking when Zip64 is disabled
+#define CENTRAL_DIR_END64_LOCATOR_SIZE	20
+
+using namespace ZipArchiveLib;
+
 char CZipCentralDir::m_gszSignature[] = {0x50, 0x4b, 0x05, 0x06};
+char CZipCentralDir::m_gszSignature64Locator[] = {0x50, 0x4b, 0x06, 0x07};
+
+
+
 CZipCentralDir::CZipCentralDir()
 {
-	m_bConvertAfterOpen  = true;
-	m_bFindFastEnabled = false;
-	m_bCaseSensitive = false;
-	m_pCompare = GetCZipStrCompFunc(ZipPlatform::GetSystemCaseSensitivity());
-	m_pStorage = NULL;
+	m_pInfo = NULL;
+	m_pHeaders = NULL;
+	m_pFindArray = NULL;	
 	m_pOpenedFile = NULL;
-	m_iBufferSize = 32768;
-	
+	m_iIgnoredChecks = 0;
+	m_specialFlags = CZipArchive::sfNone;	
+	InitUnicode();
 }
 
-void CZipCentralDir::Init()
+void CZipCentralDir::InitUnicode()
 {
-	m_info.m_bOnDisk = false;
-	m_info.m_uBytesBeforeZip = m_info.m_uCentrDirPos = 0;
-	m_pOpenedFile = NULL;
-	m_pszComment.Release();
+	#ifdef _ZIP_UNICODE_CUSTOM
+		m_iUnicodeMode = CZipArchive::umCustom;
+	#else
+		m_iUnicodeMode = CZipArchive::umNone;
+	#endif
+}
 
+void CZipCentralDir::InitOnCreate(CZipArchive* pArchive)
+{
+	m_pArchive = pArchive;
+	m_pStorage = pArchive->GetStorage();
+}
+
+void CZipCentralDir::Init(CZipCentralDir* pSource)
+{	
+	m_pOpenedFile = NULL;	
+	m_iIgnoredChecks = CZipArchive::checkIgnoredByDefault;	
+	// just in case
+	DestroySharedData();
+	if (pSource != NULL)
+	{	
+#ifdef _ZIP_USE_LOCKING
+		pSource->LockAccess();
+#endif
+		m_pInfo = pSource->m_pInfo;
+		m_pInfo->m_iReference++;
+		m_pHeaders = pSource->m_pHeaders;
+		m_pFindArray = pSource->m_pFindArray;				
+#ifdef _ZIP_USE_LOCKING
+		// points to the same object now
+		UnlockAccess();
+#endif
+
+		m_pStorage->UpdateSegmMode(m_pInfo->m_uLastVolume);
+		m_pStorage->m_uBytesBeforeZip = pSource->m_pStorage->m_uBytesBeforeZip;
+		
+	}
+	else
+		CreateSharedData();
 }
 
 CZipCentralDir::~CZipCentralDir()
 {
-	Clear();
+	DestroySharedData();
 }
 
 void CZipCentralDir::Read()
 {
-	ASSERT(m_pStorage);
+	if (!m_pStorage)
+	{
+		ASSERT(FALSE);
+		return;
+	}
+
+	ZIP_FILE_USIZE location = LocateSignature();
+
+	if (location == CZipStorage::SignatureNotFound)	
+		ThrowError(CZipException::cdirNotFound);
+	
+	bool isBinary = m_pStorage->IsBinarySplit();
+	if (!isBinary)
+	{
+		m_pInfo->m_uEndOffset = (ZIP_SIZE_TYPE)location;
+		m_pStorage->m_pFile->SafeSeek((ZIP_FILE_USIZE)(m_pInfo->m_uEndOffset + 4));
+	}
+	else
+	{
+		ZIP_FILE_USIZE uPos = m_pStorage->m_pFile->GetPosition();
+		ASSERT(uPos > location);
+		m_pStorage->SeekInBinary(-(ZIP_FILE_SIZE)(uPos - location) + 4);
+		m_pInfo->m_uEndOffset = m_pStorage->GetPosition() - 4;
+	}
+		
+	CZipAutoBuffer buf(CENTRAL_DIR_END_SIZE - 4);
+
+	// we can skip the signature, we already know it is good - it was found 
+	m_pStorage->Read(buf, CENTRAL_DIR_END_SIZE - 4, true);
+
 	WORD uCommentSize;
-	m_info.m_uCentrDirPos = Locate();
-	m_pStorage->m_pFile->Seek(m_info.m_uCentrDirPos, CZipAbstractFile::begin);
-	CZipAutoBuffer buf(CENTRALDIRSIZE);
-
-	int uRead = m_pStorage->m_pFile->Read(buf, CENTRALDIRSIZE);
-	if (uRead != CENTRALDIRSIZE)
-		ThrowError(CZipException::badZipFile);
-	memcpy(&m_szSignature,			buf, 4);
-	memcpy(&m_info.m_uThisDisk,		buf + 4, 2);
-	memcpy(&m_info.m_uDiskWithCD,	buf + 6, 2);
-	memcpy(&m_info.m_uDiskEntriesNo,buf + 8, 2);
-	memcpy(&m_info.m_uEntriesNumber,buf + 10, 2);
-	memcpy(&m_info.m_uSize,			buf + 12, 4);
-	memcpy(&m_info.m_uOffset,		buf + 16, 4);
-	memcpy(&uCommentSize,			buf + 20, 2);
-	buf.Release();
-
-
-	m_pStorage->UpdateSpanMode(m_info.m_uThisDisk);
-	// if m_uThisDisk is not zero, it is enough to say that it is a multi disk archive
-	ASSERT((!m_info.m_uThisDisk && (m_info.m_uEntriesNumber == m_info.m_uDiskEntriesNo) && !m_info.m_uDiskWithCD) || m_info.m_uThisDisk);
-
-			
-
-	if (!m_pStorage->IsSpanMode() && !m_info.CheckIfOK_1())
-		ThrowError(CZipException::badZipFile);
+	CBytesWriter::ReadBytes(m_pInfo->m_uLastVolume,		buf, 2);
+	CBytesWriter::ReadBytes(m_pInfo->m_uVolumeWithCD,	buf + 2, 2);
+	CBytesWriter::ReadBytes(m_pInfo->m_uVolumeEntriesNo,buf + 4, 2);
+	CBytesWriter::ReadBytes(m_pInfo->m_uEntriesNumber,buf + 6, 2);
+	CBytesWriter::ReadBytes(m_pInfo->m_uSize,			buf + 8, 4);
+	CBytesWriter::ReadBytes(m_pInfo->m_uOffset,		buf + 12, 4);
+	CBytesWriter::ReadBytes(uCommentSize,			buf + 16);
+	buf.Release();		
 
 	if (uCommentSize)
 	{
-		m_pszComment.Allocate(uCommentSize);
-		uRead = m_pStorage->m_pFile->Read(m_pszComment, uCommentSize);
-		if (uRead != uCommentSize)
-			ThrowError(CZipException::badZipFile);
+		m_pInfo->m_pszComment.Allocate(uCommentSize);
+		m_pStorage->Read(m_pInfo->m_pszComment, uCommentSize, true);
+	}
+	if (m_pInfo->NeedsZip64())
+	{
+		if (isBinary || m_pInfo->m_uEndOffset >= CENTRAL_DIR_END64_LOCATOR_SIZE)
+		{
+			if (isBinary)
+				m_pStorage->SeekInBinary(-CENTRAL_DIR_END_SIZE - uCommentSize - CENTRAL_DIR_END64_LOCATOR_SIZE);
+			else
+				m_pStorage->m_pFile->SafeSeek((ZIP_FILE_USIZE)(m_pInfo->m_uEndOffset) - CENTRAL_DIR_END64_LOCATOR_SIZE);
+			char buf[4];
+			m_pStorage->Read(buf, 4, true);
+			if (memcmp(buf, m_gszSignature64Locator, 4) == 0)
+				ThrowError(CZipException::noZip64);
+		}
+		// when the zip64 locator is not found, try to treat this archive as normal
 	}
 	
-	m_info.SetBytesBeforeZip(m_pStorage->IsSpanMode() != 0);
+	// if m_uLastVolume is not zero, it is enough to say that it is a multi-volume archive unless it is a binary split archive
+	if (IsConsistencyCheckOn(CZipArchive::checkVolumeEntries))
+		if (!((!m_pInfo->m_uLastVolume && (m_pInfo->m_uEntriesNumber == m_pInfo->m_uVolumeEntriesNo) && !m_pInfo->m_uVolumeWithCD) 
+			|| m_pInfo->m_uLastVolume))
+			ThrowError(CZipException::badZipFile);
 
-	if (!m_info.CheckIfOK_2())
+		m_pStorage->UpdateSegmMode(m_pInfo->m_uLastVolume);
+
+	if (!m_pStorage->IsSegmented() && !m_pInfo->CheckIfOK_1())
 		ThrowError(CZipException::badZipFile);
 
-	m_info.m_bOnDisk = true;
-	m_pStorage->ChangeDisk(m_info.m_uDiskWithCD);
+	if (m_pStorage->m_uBytesBeforeZip == 0 && m_pInfo->m_uLastVolume == 0)
+		m_pStorage->m_uBytesBeforeZip = m_pInfo->CalculateBytesBeforeZip();
 
-	if (!m_info.m_uSize)
+	if (!m_pInfo->CheckIfOK_2())
+		ThrowError(CZipException::badZipFile);
+
+	m_pInfo->m_bInArchive = true;
+	m_pStorage->ChangeVolume(m_pInfo->m_uVolumeWithCD);
+
+	if (!m_pInfo->m_uSize)
 		return;
 
 	ReadHeaders();
 }
 
-DWORD CZipCentralDir::Locate()
-{
-
-	// maximum size of end of central dir record
-	long uMaxRecordSize = 0xffff + CENTRALDIRSIZE;
-	DWORD uFileSize = m_pStorage->m_pFile->GetLength();
-
-	if ((DWORD)uMaxRecordSize > uFileSize)
-		uMaxRecordSize = uFileSize;
-
-	CZipAutoBuffer buf(m_iBufferSize);
-
-	long uPosInFile = 0;
-	int uRead = 0;
-	// backward reading
-	while (uPosInFile < uMaxRecordSize)
-	{
-		uPosInFile = uRead + m_iBufferSize;
-		if (uPosInFile > uMaxRecordSize)
-			uPosInFile = uMaxRecordSize;
-
-		int iToRead = uPosInFile - uRead;
-
-		m_pStorage->m_pFile->Seek(-uPosInFile, CZipAbstractFile::end);
-		int iActuallyRead = m_pStorage->m_pFile->Read(buf, iToRead);
-		if (iActuallyRead != iToRead)
-			ThrowError(CZipException::badZipFile);
-		// search from the very last bytes to prevent an error if inside archive 
-		// there are packed other arhives
-		for (int i = iToRead - 4; i >=0 ; i--)
-			if (!memcmp((char*)buf + i, m_gszSignature, 4))	
-				return uFileSize - (uPosInFile - i);
-
-		uRead += iToRead - 3;
-
-	}
-	
-	ThrowError(CZipException::cdirNotFound);
-	return 0;
-}
 
 void CZipCentralDir::ThrowError(int err) const
 {
@@ -155,134 +191,180 @@ void CZipCentralDir::ThrowError(int err) const
 
 void CZipCentralDir::ReadHeaders()
 {
-	m_pStorage->m_pFile->Seek(m_info.m_uOffset + m_info.m_uBytesBeforeZip, CZipAbstractFile::begin);
+	if (!m_pStorage->IsBinarySplit())
+		m_pStorage->Seek(m_pInfo->m_uOffset);
+	else
+		m_pStorage->SeekInBinary(m_pInfo->m_uOffset, true);
+		
 	RemoveHeaders(); //just in case
-	for (int i = 0; i < m_info.m_uEntriesNumber; i++)
+	for (ZIP_INDEX_TYPE i = 0; i < m_pInfo->m_uEntriesNumber; i++)
 	{
-		CZipFileHeader* pHeader = new CZipFileHeader;
-		m_headers.Add(pHeader);
+		CZipFileHeader* pHeader = new CZipFileHeader(this);
+		m_pHeaders->Add(pHeader);
 
-		if (!pHeader->Read(m_pStorage))
+		if (!pHeader->Read(true))
 			ThrowError(CZipException::badZipFile);
-		ConvertFileName(true, true, pHeader);
 	}
-	SortHeaders(); // this is necessary when deleting files and removing data descriptors
-	if (m_bFindFastEnabled)
-		BuildFindFastArray(m_bCaseSensitive);
+
+	if (m_specialFlags.IsSetAny(CZipArchive::sfExhaustiveRead))
+		{
+			ZIP_FILE_USIZE uPosition = m_pStorage->GetPosition();
+			// different offset, or different parts
+			if (uPosition != m_pInfo->m_uEndOffset || m_pStorage->IsSegmented() && !m_pStorage->IsBinarySplit() && m_pStorage->GetCurrentVolume() != m_pInfo->m_uLastVolume)
+				for(;;)
+				{
+					CZipAutoBuffer buf(4);
+					m_pStorage->Read(buf, 4, true);
+					if (!CZipFileHeader::VerifySignature(buf))
+						break;
+					CZipFileHeader* pHeader = new CZipFileHeader(this);
+					m_pHeaders->Add(pHeader);
+					if (!pHeader->Read(false))
+						ThrowError(CZipException::badZipFile);			
+				}
+		}
+	
+	// this is necessary when removing data descriptors, CZipArchive::MakeSpaceForReplace, deleting, replacing or encrypting files
+	// sort always, to yield the same results in requesting files by index regardless of the reason for opening
+	m_pHeaders->Sort(CompareHeaders); 
+	RebuildFindFastArray();
 }
 
-void CZipCentralDir::SortHeaders()
-{
-	// we cannot use the Sort method of the CZipWordArray, 
-	//	because we store pointers (and we need to store pointers 
-	//	to make sure that the address of the CZipFileHeader structure 
-	//	remains the same while working with the library)
-	int iSize = m_headers.GetSize();
-	if (iSize)
-		qsort((void*)&(m_headers[0]),iSize , sizeof(CZipFileHeader*), CompareHeaders);
-}
-
-void CZipCentralDir::Clear(bool bEverything)
+void CZipCentralDir::Close()
 {
 	m_pOpenedFile = NULL;
-	m_pLocalExtraField.Release();
-	if (bEverything)
-	{
-		RemoveHeaders();
-		m_findarray.RemoveAll();
-		m_pszComment.Release();
-	}
+	DestroySharedData();
+	// do not reference it anymore
+	m_pInfo = NULL;
+	m_pHeaders = NULL;
+	m_pFindArray = NULL;
+	m_specialFlags = CZipArchive::sfNone;
+	InitUnicode();
 }
 
-
-bool CZipCentralDir::IsValidIndex(int uIndex)const
+bool CZipCentralDir::IsValidIndex(ZIP_INDEX_TYPE uIndex)const
 {
-	return uIndex < m_headers.GetSize() && uIndex >= 0;
+	return uIndex < (ZIP_INDEX_TYPE)m_pHeaders->GetSize() && uIndex != ZIP_FILE_INDEX_UNSPECIFIED;
 }
 
-
-void CZipCentralDir::OpenFile(WORD uIndex)
+void CZipCentralDir::OpenFile(ZIP_INDEX_TYPE uIndex)
 {
-	WORD uLocalExtraFieldSize;
-	m_pOpenedFile = (*this)[uIndex];
-	m_pStorage->ChangeDisk(m_pOpenedFile->m_uDiskStart);
-	m_pStorage->m_pFile->Seek(m_pOpenedFile->m_uOffset + m_info.m_uBytesBeforeZip, CZipAbstractFile::begin);
-	if (!m_pOpenedFile->ReadLocal(m_pStorage, uLocalExtraFieldSize))
+	CZipFileHeader* pOpenedFile = (*this)[uIndex];	
+	if (!pOpenedFile->ReadLocal(this))
 		ThrowError(CZipException::badZipFile);
-
-
-	m_pLocalExtraField.Release(); // just in case
-	if (uLocalExtraFieldSize)
-	{
-		int iCurrDsk = m_pStorage->GetCurrentDisk();
-		m_pLocalExtraField.Allocate(uLocalExtraFieldSize);
-		m_pStorage->Read(m_pLocalExtraField, uLocalExtraFieldSize, true);
-		if (m_pStorage->GetCurrentDisk() != iCurrDsk)
-			ThrowError(CZipException::badZipFile);
-	}
+	m_pOpenedFile = pOpenedFile;
 }
 
-void CZipCentralDir::CloseFile(bool bAfterException)
+
+void CZipCentralDir::CloseFile(bool skipCheckingDataDescriptor)
 {
 	if (!m_pOpenedFile)
 		return;
-	m_pLocalExtraField.Release();
-	if (!bAfterException && m_pOpenedFile->IsDataDescr())
-	{
-		CZipAutoBuffer buf(12);
-		m_pStorage->Read(buf, 4, false);
-		// in span mode, files that are divided between disks have bit 3 of flag set
-		// which tell about the presence of the data descriptor after the compressed data
-		// This signature may be in the disk spanning archive that is one volume only
-		// (it is detected as a non disk spanning archive)
-		if (memcmp(buf, CZipStorage::m_gszExtHeaderSignat, 4) != 0) // there is no signature
-				m_pStorage->m_pFile->Seek(-4, CZipAbstractFile::current);
-
-		
-		m_pStorage->Read(buf, 12, false);
-		if (!m_pOpenedFile->CheckCrcAndSizes(buf))
-			ThrowError(CZipException::badZipFile);
-	}
+	if (!skipCheckingDataDescriptor && IsConsistencyCheckOn(CZipArchive::checkDataDescriptor)
+		&& !m_pOpenedFile->CheckDataDescriptor(m_pStorage))
+		ThrowError(CZipException::badZipFile);
 	m_pOpenedFile = NULL;
 }
 
 // add new header using the argument as a template
-CZipFileHeader* CZipCentralDir::AddNewFile(const CZipFileHeader & header, int iReplaceIndex)
+CZipFileHeader* CZipCentralDir::AddNewFile(const CZipFileHeader & header, ZIP_INDEX_TYPE uReplaceIndex, int iLevel, bool bRichHeaderTemplateCopy)
 {
-	CZipFileHeader* pHeader = new CZipFileHeader(header);
-	m_pOpenedFile = pHeader;
-	WORD uIndex;
-	DWORD uOffset = 0;
-	bool bReplace = IsValidIndex(iReplaceIndex);
-	if (bReplace)
+	// copy some of the template data
+	m_pOpenedFile = NULL;
+	ZIP_INDEX_TYPE uIndex;
+	CZipFileHeader* pHeader = new CZipFileHeader(this);
+	try
 	{
-		CZipFileHeader* pfh = m_headers[iReplaceIndex];
-		uOffset = pfh->m_uOffset + m_info.m_uBytesBeforeZip;
-		RemoveFile(pfh, iReplaceIndex, false);
-		m_headers.InsertAt(iReplaceIndex, pHeader);
-		uIndex = (WORD)iReplaceIndex;
-	}
-	else
-		uIndex = m_headers.Add(pHeader);
+		pHeader->m_uMethod = header.m_uMethod;
+		pHeader->m_uModDate = header.m_uModDate;
+		pHeader->m_uModTime = header.m_uModTime;
 
-	if (m_bFindFastEnabled)
-		InsertFindFastElement(pHeader, uIndex); // GetCount > 0, 'cos we've just added a header
-	RemoveFromDisk();
-	if (bReplace)
-		m_pStorage->m_pFile->Seek(uOffset, CZipAbstractFile::begin);
-	else
-		m_pStorage->m_pFile->SeekToEnd();
+
+		pHeader->m_uExternalAttr = header.m_uExternalAttr;
+		pHeader->m_uLocalComprSize = header.m_uLocalComprSize;
+		pHeader->m_uLocalUncomprSize = header.m_uLocalUncomprSize;
+		pHeader->m_uLocalHeaderSize = header.m_uLocalHeaderSize;
+		pHeader->m_fileName = header.m_fileName;
+		pHeader->m_comment = header.m_comment;
+		pHeader->m_aLocalExtraData = header.m_aLocalExtraData;
+		// local will be removed in a moment in PrepareData
+		pHeader->m_aCentralExtraData = header.m_aCentralExtraData;
+		pHeader->m_aCentralExtraData.RemoveInternalHeaders();	
+		pHeader->m_iSystemCompatibility = header.m_iSystemCompatibility;
+		pHeader->m_uEncryptionMethod = header.m_uEncryptionMethod;		
+		pHeader->UpdateStringsFlags(false);
+#ifdef _ZIP_UNICODE_CUSTOM
+		// current settings
+		pHeader->m_stringSettings = GetStringStoreSettings();
+#endif
+
+		// set only when adding a new file, not in PrepareData (which may be called under different circumstances)
+		// we need the proper encryption method to be set already
+		RemoveFromDisk();
+		
+		bool bReplace = IsValidIndex(uReplaceIndex);
+			
+		pHeader->PrepareData(iLevel, m_pStorage->IsSegmented());
+		
+		if (bRichHeaderTemplateCopy)
+		{
+			// call here, because PrepareData will zero them
+			pHeader->m_uCrc32 = header.m_uCrc32;
+			pHeader->m_uComprSize = header.m_uComprSize;
+			pHeader->m_uUncomprSize = header.m_uUncomprSize;			
+		}
+
+		// now that everything is all right, we can add the new file		
+		if (bReplace)
+		{
+			// PrepareStringBuffers was called in CZipArchive::OpenNewFile
+			// the local extra field is updated if needed, so we can check the lengths
+			if (!pHeader->CheckLengths(true))
+				ThrowError(CZipException::tooLongData);
+
+			CZipFileHeader* pfh = (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)uReplaceIndex];
+			m_pStorage->Seek(pfh->m_uOffset);
+			RemoveFile(pfh, uReplaceIndex, false);
+			m_pHeaders->InsertAt((ZIP_ARRAY_SIZE_TYPE)uReplaceIndex, pHeader);
+			m_pOpenedFile = pHeader;				
+			uIndex = uReplaceIndex;		
+		}
+		else
+		{
+			uIndex = (ZIP_INDEX_TYPE)m_pHeaders->Add(pHeader);
+			m_pOpenedFile = pHeader;
+			m_pStorage->m_pFile->SeekToEnd();
+		}
+	}
+	catch(...)
+	{
+		// otherwise it is added to the collection and will be auto-deleted
+		if (pHeader != NULL && m_pOpenedFile == NULL)
+			delete pHeader;
+		throw;
+	}
+
+	if (m_pInfo->m_bFindFastEnabled)
+		InsertFindFastElement(pHeader, uIndex); // GetCount > 0, because we have just added a header
+	m_pInfo->m_iLastIndexAdded = uIndex;
 	return pHeader;
+}
+
+
+void CZipCentralDir::SetComment(LPCTSTR lpszComment, UINT codePage)
+{
+	ZipCompatibility::ConvertStringToBuffer(lpszComment, m_pInfo->m_pszComment, codePage);
+	RemoveFromDisk();
 }
 
 
 void CZipCentralDir::RemoveFromDisk()
 {
-	if (m_info.m_bOnDisk)
+	if (m_pInfo->m_bInArchive)
 	{
-		ASSERT(!m_pStorage->IsSpanMode()); // you can't add files to the existing disk span archive or to delete them from it
-		m_pStorage->m_pFile->SetLength(m_info.m_uBytesBeforeZip + m_info.m_uOffset);
-		m_info.m_bOnDisk = false;
+		ASSERT(!m_pStorage->IsSegmented()); // you can't add files to an existing segmented archive or to delete them from it
+		m_pStorage->m_pFile->SetLength((ZIP_FILE_USIZE)(m_pStorage->m_uBytesBeforeZip + m_pInfo->m_uOffset));
+		m_pInfo->m_bInArchive = false;
 	}
 	else
 		m_pStorage->Flush(); // if remove from disk is requested, then the archive modification will follow, so flush the buffers
@@ -291,311 +373,363 @@ void CZipCentralDir::RemoveFromDisk()
 
 void CZipCentralDir::CloseNewFile()
 {
-	CZipAutoBuffer buf(ZIPARCHIVE_DATADESCRIPTOR_LEN + 4);
-	short iToWrite = 0;
-	bool bIsSpan = m_pStorage->IsSpanMode() != 0;
-	bool bEncrypted = m_pOpenedFile->IsEncrypted();
-	if (m_pOpenedFile->IsDataDescr())
-	{
-		if (bIsSpan || bEncrypted)
-		{
-			memcpy(buf, m_pStorage->m_gszExtHeaderSignat, 4);
-			iToWrite += 4;
-		}
-	}
-	else /*if (!IsSpan)*/
-	{
-		ASSERT(!bIsSpan && !bEncrypted);
-		m_pStorage->Flush();
-		// the offset contains bytes before zip (set while writting the local header)
-		m_pStorage->m_pFile->Seek(m_pOpenedFile->m_uOffset + 14, CZipAbstractFile::begin);
-		// we don't have to restore the pointer, because before adding a new file, 
-		// the pointer is moved to the end
-	}
-
-	m_pOpenedFile->GetCrcAndSizes(buf + iToWrite);
-	iToWrite += ZIPARCHIVE_DATADESCRIPTOR_LEN;
-
-	// offset set during writing the local header
-	m_pOpenedFile->m_uOffset -= m_info.m_uBytesBeforeZip;
-	
-	// write the data descriptor and a disk spanning signature at once
-	m_pStorage->Write(buf, iToWrite, true);
-	if (!bIsSpan)
-	{
-		if (bEncrypted)
-		{
-			// write the information to the local header too
-			m_pStorage->Flush();
-			m_pStorage->m_pFile->Seek(m_info.m_uBytesBeforeZip + m_pOpenedFile->m_uOffset + 14, CZipAbstractFile::begin);
-			m_pStorage->Write(buf + 4, ZIPARCHIVE_DATADESCRIPTOR_LEN, true);
-		}
-		m_pStorage->Flush();
-	}
-
+	m_pOpenedFile->OnNewFileClose(m_pStorage);
 	m_pOpenedFile = NULL;
-
 }
 
-void CZipCentralDir::Write(CZipActionCallback* pCallback)
+void CZipCentralDir::Write()
 {
-	if (m_info.m_bOnDisk)
+	if (m_pInfo->m_bInArchive)
 		return;
-	if (!m_pStorage->IsSpanMode())
+
+	m_pInfo->m_uEntriesNumber = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();	
+
+	if (!m_pStorage->IsSegmented())
 	{
 		m_pStorage->Flush();
 		m_pStorage->m_pFile->SeekToEnd();
 	}
-
 // 	else
-// 		// we are at the end already
+// 		we are at the end already
 
-	m_info.m_uEntriesNumber = (WORD)m_headers.GetSize();
-	m_info.m_uSize = 0;
-	bool bDontAllowDiskChange = false;
-	// if there is a disk spanning archive in creation and it is only one-volume,
-	//	(current disk is 0 so far, no bytes has been written so we know they are 
-	//  all in the buffer)	make sure that it will be after writing central dir 
-	// and make it a non disk spanning archive
-	if (m_pStorage->IsSpanMode() && m_pStorage->GetCurrentDisk() == 0)
+	m_pInfo->m_uSize = 0;
+	bool bDontAllowVolumeChange = false;
+	
+	if (m_pStorage->IsSegmented())
 	{
-		DWORD uVolumeFree = m_pStorage->VolumeLeft();
-		// calculate the size of data descriptors already in the buffer or on the disk
-		// (they will be removed in the non disk spanning archive):
-		// multi span signature at the beginnig (4 bytes) + the size of the data 
-		// descr. for each file (multi span signature + 12 bytes data)
-		// the number of bytes to add: central dir size - total to remove;
-		DWORD uToGrow = GetSize(true) - (4 + m_info.m_uEntriesNumber * (4 + 12)); 
-		if (uVolumeFree >= uToGrow) 
-		// lets make sure it will be one-disk archive
+		// segmentation signature at the beginning (4 bytes) + the size of the data descr. for each file
+		ZIP_SIZE_TYPE uSize = GetSize(true);
+		// if there is a segmented archive in creation and it is only one-volume,
+		//	(current volume number is 0 so far, no bytes has been written so we know they are 
+		//  all in the buffer)	make sure that it will be after writing central dir 
+		// and make it a not segmented archive
+		if (m_pStorage->GetCurrentVolume() == 0)
 		{
-			// can the operation be done only in the buffer?
-			if (!m_pStorage->m_iBytesWritten && // no bytes on the disk yet
-				(m_pStorage->GetFreeInBuffer() >= uToGrow)) // is the buffer big enough?
+			// calculate the size of data descriptors already in the buffer or on the disk
+			// (they will be removed in the not segmented archive).
+			ZIP_SIZE_TYPE uToGrow = uSize - 4;
+			for (ZIP_INDEX_TYPE i = 0; i < m_pInfo->m_uEntriesNumber; i++)
 			{
-					RemoveDataDescr(true);
-					bDontAllowDiskChange = true; // if the disk change occurs somehow, we'll throw an error later
+				CZipFileHeader* pHeader = (*this)[i];
+				if (pHeader->NeedsDataDescriptor())
+				{
+					if (!pHeader->IsEncrypted())
+						uToGrow -= 4; // remove the signature only
+				}
+				else
+					uToGrow -= pHeader->GetDataDescriptorSize(true);
 			}
-			else
+
+			ZIP_SIZE_TYPE uVolumeFree = m_pStorage->VolumeLeft();
+			
+			if (uVolumeFree >= uToGrow) 
+			// lets make sure it will be one-volume archive
 			{
-				m_pStorage->Flush();
-				if (RemoveDataDescr(false))
-					bDontAllowDiskChange = true; // if the disk change occurs somehow, we'll throw an error later
+				// can the operation be done only in the buffer?
+				if (!m_pStorage->m_uBytesWritten && // no bytes on the disk yet
+					(m_pStorage->GetFreeInBuffer() >= uToGrow)) // is the buffer big enough?
+				{
+						RemoveDataDescr(true);
+						bDontAllowVolumeChange = true; // if a volume change occurs somehow, we'll throw an error later
+				}
+				else
+				{
+					m_pStorage->Flush();
+					if (RemoveDataDescr(false))
+						bDontAllowVolumeChange = true; // if a volume change occurs somehow, we'll throw an error later
+				}
 			}
 		}
+
+		// make sure that in a segmented archive, the whole central directory will fit on the single volume
+		if (!bDontAllowVolumeChange && !m_pStorage->IsBinarySplit())
+			m_pStorage->AssureFree(uSize);
 	}
 
 	try
 	{
-		WriteHeaders(pCallback, bDontAllowDiskChange || !m_pStorage->IsSpanMode());
+		WriteHeaders(bDontAllowVolumeChange || !m_pStorage->IsSegmented());
+				
+		WriteCentralEnd();
 
-		m_info.m_uThisDisk = (WORD)m_pStorage->GetCurrentDisk();
-		DWORD uSize = WriteCentralEnd();
-		if (bDontAllowDiskChange)
+		if (bDontAllowVolumeChange)
 		{
-			if (m_pStorage->GetCurrentDisk() != 0)
+			if (m_pStorage->GetCurrentVolume() != 0)
 				ThrowError(CZipException::badZipFile);
-		}
-		// if after adding a central directory there is a disk change, 
-		// update the information and write it again
-		if (m_info.m_uThisDisk != m_pStorage->GetCurrentDisk())
-		{
-			m_info.DiskChange(m_pStorage->GetCurrentDisk());
-
-			if (m_pStorage->m_uBytesInWriteBuffer >= uSize)
-				// if the data is still in the buffer, simply remove it
-				m_pStorage->m_uBytesInWriteBuffer -= uSize;
-			else
-			{
-				m_pStorage->Flush();
-				m_pStorage->m_iBytesWritten -= uSize;
-				m_pStorage->m_pFile->SeekToBegin();	
-			}
-			
-			WriteCentralEnd();
-		}
+		}		
 	}
 	catch (...)
 	{
-		if (bDontAllowDiskChange)
+		if (bDontAllowVolumeChange)
 		{
-			m_pStorage->FinalizeSpan();
-			m_info.m_uThisDisk = 0;
+			m_pStorage->FinalizeSegm();
+			m_pInfo->m_uLastVolume = 0;
 		}
 		throw;
 	}
-	m_info.m_bOnDisk = true;
+	m_pInfo->m_bInArchive = true;
 }
 
-void CZipCentralDir::WriteHeaders(CZipActionCallback* pCallback, bool bOneDisk)
+void CZipCentralDir::WriteHeaders(bool bOneDisk)
 {
-	m_info.m_uDiskEntriesNo = 0;
-	m_info.m_uDiskWithCD = (WORD)m_pStorage->GetCurrentDisk();
-	m_info.m_uOffset = m_pStorage->GetPosition() - m_info.m_uBytesBeforeZip;
-	if (!m_info.m_uEntriesNumber)
+	CZipActionCallback* pCallback = m_pArchive->GetCallback(CZipActionCallback::cbSave);
+	m_pInfo->m_uVolumeEntriesNo = 0;
+	bool binarySplit = m_pStorage->IsBinarySplit();
+	if (binarySplit)
+	{
+		m_pStorage->AssureFree(1);
+		m_pInfo->m_uVolumeWithCD = 0;
+	}
+	else
+		m_pInfo->m_uVolumeWithCD = m_pStorage->GetCurrentVolume();
+
+	m_pInfo->m_uOffset = m_pStorage->GetPosition();
+
+	if (!m_pInfo->m_uEntriesNumber)
 		return;
 
-	WORD iDisk = m_info.m_uDiskWithCD;
-	int iStep = 0; // for the compiler
+	ZIP_VOLUME_TYPE uDisk = m_pStorage->GetCurrentVolume();
 
 	if (pCallback)
 	{
 		pCallback->Init();
-		pCallback->SetTotal(m_info.m_uEntriesNumber);
-		iStep = CZipActionCallback::m_iStep;// we don't want to wait forever
+		pCallback->SetTotal(m_pInfo->m_uEntriesNumber);
 	}
 
 	int iAborted = 0;
-	for (int i = 0; i < m_info.m_uEntriesNumber; i++)
+	if (m_pInfo->m_uEntriesNumber > 0)
 	{
-		CZipFileHeader* pHeader = (*this)[i];
-		
-
-		CZipString szRemember;
-		if (m_bConvertAfterOpen)
-			// if CZipArchive::Flush is called we will be still using the archive, so restore changed name
-			szRemember = pHeader->GetFileName();
-
-		ConvertFileName(false, true, pHeader);
-		m_info.m_uSize += pHeader->Write(m_pStorage);
-
-		if (m_bConvertAfterOpen)
-			pHeader->SetFileName(szRemember);
-
-		if (m_pStorage->GetCurrentDisk() != iDisk)
+		ZIP_INDEX_TYPE uLast = (ZIP_INDEX_TYPE)(m_pInfo->m_uEntriesNumber - 1);
+		ZIP_INDEX_TYPE i = 0;
+		for (;;)
 		{
-			m_info.m_uDiskEntriesNo = 1;
-			iDisk = (WORD)m_pStorage->GetCurrentDisk();
-			// update the information about the offset and starting disk if the 
-			// first header was written on the new disk
-			if (i == 0)
+			CZipFileHeader* pHeader = (*this)[i];
+			
+			m_pInfo->m_uSize += pHeader->Write(m_pStorage);
+
+			if (!binarySplit && m_pStorage->GetCurrentVolume() != uDisk)
 			{
-				m_info.m_uOffset = 0;
-				m_info.m_uDiskWithCD = iDisk;
-			}
-		}
-		else 
-			m_info.m_uDiskEntriesNo++;
-		if (pCallback && !(i%iStep))
-			if (!pCallback->Callback(iStep))
-			{
-				
-				if (bOneDisk) 
+				m_pInfo->m_uVolumeEntriesNo = 1;
+				uDisk = m_pStorage->GetCurrentVolume();
+				// update the information about the offset and starting volume if the 
+				// first header was written in the new volume
+				if (i == 0)
 				{
-					if (!m_pStorage->IsSpanMode())
-						m_pStorage->EmptyWriteBuffer();
-					else
-						m_pStorage->Flush(); // must be flush before - flush was not called in span mode
-					
-					// remove saved part from the disk
-					m_pStorage->m_pFile->SetLength(m_info.m_uBytesBeforeZip + m_info.m_uOffset);
-//	 				We can now abort safely
-					iAborted = CZipException::abortedSafely;
+					m_pInfo->m_uOffset = 0;
+					m_pInfo->m_uVolumeWithCD = uDisk;
+				}
+			}
+			else 
+				m_pInfo->m_uVolumeEntriesNo++;
+
+			if (pCallback)
+			{
+				bool ret, last;
+				if (i == uLast)
+				{
+					ret = pCallback->RequestLastCallback(1);
+					last = true;
 				}
 				else
-					iAborted = CZipException::abortedAction;
-				break;
+				{
+					ret = pCallback->RequestCallback();
+					last = false;
+				}
+
+				if (ret)
+				{
+					if (last)
+						break;
+				}
+				else
+				{
+					if (bOneDisk) 
+					{						
+						ASSERT(!m_pStorage->IsSegmented());
+						// if segmented, would need to m_pStorage->Flush(), but the headers can span multiple volumes
+						m_pStorage->EmptyWriteBuffer();						
+						// remove saved part from the volume
+						m_pStorage->m_pFile->SetLength((ZIP_FILE_USIZE)(m_pStorage->m_uBytesBeforeZip + m_pInfo->m_uOffset));
+	//	 				We can now abort safely
+						iAborted = CZipException::abortedSafely;
+					}
+					else
+						iAborted = CZipException::abortedAction;
+					break;
+				}
 			}
+			else if (i == uLast)
+				break;
+
+			i++;
+		}
 	}
 
 	if (pCallback)
+	{
 		pCallback->CallbackEnd();
-
-	if (iAborted)
-		ThrowError(iAborted);
+		if (iAborted)
+			ThrowError(iAborted);
+	}
 }
 
-DWORD CZipCentralDir::WriteCentralEnd()
+
+void CZipCentralDir::WriteCentralEnd()
 {
-	DWORD uSize = GetSize();
-	CZipAutoBuffer buf(uSize);
-	WORD uCommentSize = (WORD)m_pszComment.GetSize();
-	memcpy(buf, m_gszSignature, 4);
-	memcpy(buf + 4, &m_info.m_uThisDisk, 2);
-	memcpy(buf + 6, &m_info.m_uDiskWithCD, 2);
-	memcpy(buf + 8, &m_info.m_uDiskEntriesNo, 2);
-	memcpy(buf + 10, &m_info.m_uEntriesNumber, 2);
-	memcpy(buf + 12, &m_info.m_uSize, 4);
-	memcpy(buf + 16, &m_info.m_uOffset, 4);
-	memcpy(buf + 20, &uCommentSize, 2);
-	memcpy(buf + 22, m_pszComment, uCommentSize);
-	m_pStorage->Write(buf, uSize, true);
-	return uSize;
+	ZIP_SIZE_TYPE uSize = CENTRAL_DIR_END_SIZE + m_pInfo->m_pszComment.GetSize();
+
+	CZipAutoBuffer buf((DWORD)uSize);
+	char* pBuf = buf;
+	ZIP_VOLUME_TYPE uDisk = m_pStorage->GetCurrentVolume();
+	if (m_pStorage->IsSegmented())
+	{
+		// update the volume number
+		if (m_pStorage->IsBinarySplit())
+		{
+			m_pStorage->AssureFree(1);
+			m_pInfo->m_uLastVolume = 0;
+		}
+		else
+		{
+			m_pStorage->AssureFree(uSize);
+			m_pInfo->m_uLastVolume = m_pStorage->GetCurrentVolume();
+		}
+	}
+	if (m_pInfo->m_uLastVolume != uDisk && !m_pStorage->IsBinarySplit())
+		m_pInfo->m_uVolumeEntriesNo = 0;
+
+
+	WORD uCommentSize = (WORD)m_pInfo->m_pszComment.GetSize();
+	memcpy(pBuf, m_gszSignature, 4);
+	CBytesWriter::WriteBytes(pBuf + 4,  CBytesWriter::WriteSafeU16(m_pInfo->m_uLastVolume));
+	CBytesWriter::WriteBytes(pBuf + 6,  CBytesWriter::WriteSafeU16(m_pInfo->m_uVolumeWithCD));
+	CBytesWriter::WriteBytes(pBuf + 8,  CBytesWriter::WriteSafeU16(m_pInfo->m_uVolumeEntriesNo));
+	CBytesWriter::WriteBytes(pBuf + 10, CBytesWriter::WriteSafeU16(m_pInfo->m_uEntriesNumber));
+	CBytesWriter::WriteBytes(pBuf + 12, CBytesWriter::WriteSafeU32(m_pInfo->m_uSize));
+	CBytesWriter::WriteBytes(pBuf + 16, CBytesWriter::WriteSafeU32(m_pInfo->m_uOffset));
+	CBytesWriter::WriteBytes(pBuf + 20, uCommentSize);
+	memcpy(pBuf + 22, m_pInfo->m_pszComment, uCommentSize);
+	if (uSize > (DWORD)(-1))
+		CZipException::Throw(CZipException::internalError);
+	m_pStorage->Write(buf, (DWORD)uSize, true);
 }
 
 void CZipCentralDir::RemoveAll()
 {
-	m_findarray.RemoveAll();
+	m_pInfo->m_iLastIndexAdded = ZIP_FILE_INDEX_UNSPECIFIED;
+	ClearFindFastArray();
 	RemoveHeaders();
 }
 
-void CZipCentralDir::RemoveFile(CZipFileHeader* pHeader, int iIndex, bool bShift)
+ZIP_INDEX_TYPE CZipCentralDir::RemoveFindFastElement(CZipFileHeader* pHeader, bool bShift)
 {
-
-	if (iIndex == -1)
+	// FindFileNameIndex(pHeader->GetFileName()) will not work as the file might have been just renamed
+	ZIP_ARRAY_SIZE_TYPE count = m_pFindArray->GetSize();
+	for (ZIP_ARRAY_SIZE_TYPE i = 0; i < count; i++)
 	{
-		int iCount = m_headers.GetSize();
-		for (int i = 0; i < iCount; i++)
-			if (pHeader == m_headers[i])
+		CZipFindFast* pFindFast = (*m_pFindArray)[i];
+		if (pFindFast->m_pHeader == pHeader)
+		{
+			ZIP_INDEX_TYPE uElementIndex = pFindFast->m_uIndex;
+			delete pFindFast;
+			m_pFindArray->RemoveAt((ZIP_ARRAY_SIZE_TYPE)i);
+			// shift down the indexes
+			if (bShift)
 			{
-				iIndex = i;
+				ZIP_INDEX_TYPE uSize = (ZIP_INDEX_TYPE)m_pFindArray->GetSize();
+				for (ZIP_INDEX_TYPE j = 0; j < uSize; j++)
+				{
+					if ((*m_pFindArray)[(ZIP_ARRAY_SIZE_TYPE)j]->m_uIndex > uElementIndex)
+						(*m_pFindArray)[(ZIP_ARRAY_SIZE_TYPE)j]->m_uIndex--;
+				}
+			}
+			return uElementIndex;
+		}
+	}
+	ASSERT(FALSE);	
+	return ZIP_FILE_INDEX_NOT_FOUND;
+}
+
+void CZipCentralDir::RemoveFile(CZipFileHeader* pHeader, ZIP_INDEX_TYPE uIndex, bool bShift)
+{
+	if (uIndex == ZIP_FILE_INDEX_UNSPECIFIED)
+	{
+		// we need to know the index to remove
+		ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
+		for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
+			if (pHeader == (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i])
+			{
+				uIndex = i;
 				break;
 			}
 	}
-	ASSERT(iIndex != -1 || pHeader);
+	ASSERT(uIndex != ZIP_FILE_INDEX_UNSPECIFIED || pHeader);
 	if (!pHeader)
-		pHeader = m_headers[iIndex];
+		pHeader = (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)uIndex];
 
-	if (m_bFindFastEnabled)
+	if (m_pInfo->m_bFindFastEnabled)
 	{
-		int i = FindFileNameIndex(pHeader->GetFileName());
-		ASSERT(i != -1);
-		int uIndex = m_findarray[i].m_uIndex;
-		m_findarray.RemoveAt(i);
-		// shift down the indexes
-		
-		if (bShift)
-		{
-			int iSize = m_findarray.GetSize();
-			for (int j = 0; j < iSize; j++)
-			{
-				if (m_findarray[j].m_uIndex > uIndex)
-					m_findarray[j].m_uIndex--;
-			}
-		}
+		RemoveFindFastElement(pHeader, bShift);	
 	}
 
-
-	
-	if (iIndex != -1)
+	if (uIndex != ZIP_FILE_INDEX_UNSPECIFIED)
 	{
 		delete pHeader;
-		m_headers.RemoveAt(iIndex);
+		m_pHeaders->RemoveAt((ZIP_ARRAY_SIZE_TYPE)uIndex);
+		if (m_pInfo->m_iLastIndexAdded != ZIP_FILE_INDEX_UNSPECIFIED)
+		{
+			if (m_pInfo->m_iLastIndexAdded == uIndex)
+				m_pInfo->m_iLastIndexAdded = ZIP_FILE_INDEX_UNSPECIFIED;
+			else if (m_pInfo->m_iLastIndexAdded > uIndex)
+				m_pInfo->m_iLastIndexAdded--;
+		}
 	}
-	
 }
 
 
-DWORD CZipCentralDir::GetSize(bool bWhole) const
+void CZipCentralDir::RemoveLastFile(CZipFileHeader* pHeader, ZIP_INDEX_TYPE uIndex)
 {
-	DWORD uHeaders = 0;
-	int iCount = m_headers.GetSize();
+	if (uIndex == ZIP_FILE_INDEX_UNSPECIFIED)
+	{
+		if (m_pHeaders->GetSize() == 0)
+			return;			
+		uIndex = (ZIP_VOLUME_TYPE)(m_pHeaders->GetSize() - 1);
+	}
+	if (!pHeader)
+		pHeader = (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)uIndex];
+	ZIP_SIZE_TYPE uNewSize = pHeader->m_uOffset + m_pStorage->m_uBytesBeforeZip;
+	// then remove
+	RemoveFile(pHeader, uIndex);
+
+	m_pStorage->Flush();
+	m_pStorage->m_pFile->SetLength((ZIP_FILE_USIZE)uNewSize);
+	m_pInfo->m_bInArchive = false; // it is true when AutoFlush is set to true
+}
+
+
+ZIP_SIZE_TYPE CZipCentralDir::GetSize(bool bWhole) const
+{
+	ZIP_SIZE_TYPE uTotal = CENTRAL_DIR_END_SIZE + m_pInfo->m_pszComment.GetSize();
+	ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
 	if (bWhole)
 	{
-		for (int i = 0; i < iCount; i++)
+		for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
 		{
-			const CZipFileHeader* pHeader = m_headers[i];
-			uHeaders += pHeader->GetSize();
+			const CZipFileHeader* pHeader = (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i];
+			uTotal += pHeader->GetSize();
 		}
 	}
-	return CENTRALDIRSIZE + m_pszComment.GetSize() + uHeaders;
+
+
+	return uTotal;
 }
 
 bool CZipCentralDir::RemoveDataDescr(bool bFromBuffer)
 {
-	ziparchv::CZipFileMapping fm;
+	// this will not work if there are bytes before zip
+	CZipFileMapping fm;
 	char* pFile;
-	DWORD uSize;
+	ZIP_SIZE_TYPE uSize;
 	if (bFromBuffer)
 	{
 		uSize = m_pStorage->m_uBytesInWriteBuffer;
@@ -603,48 +737,41 @@ bool CZipCentralDir::RemoveDataDescr(bool bFromBuffer)
 	}
 	else
 	{
-		uSize = m_pStorage->m_pFile->GetLength();
-		// we cannot use CZipMemFile in multidisk archive
-		// so it MUST be CZipFile
+		uSize = (ZIP_SIZE_TYPE)m_pStorage->m_pFile->GetLength();
+		// we cannot use CZipMemFile in multi-volume archive
+		// so it must be CZipFile
 		if (!fm.CreateMapping(static_cast<CZipFile*>(m_pStorage->m_pFile)))
 			return false;
 		pFile = fm.GetMappedMemory();
 	}
 
-	DWORD uOffsetToChange = 4;
-	DWORD uPosInBuffer = 0;
-	DWORD uExtraHeaderLen;
-	int iCount = m_headers.GetSize();
-	for (int i = 0; i < iCount; i++)
+	ZIP_SIZE_TYPE uOffsetToChange = 4;
+	ZIP_SIZE_TYPE uPosInBuffer = 0;
+	WORD uExtraHeaderLen;
+	ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
+	for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
 	{
-		// update the flag value in the local and central header
-// 		int uDataDescr = (m_headers[i]->m_uFlag & 8) ? (4 + 12) : 0;
+		CZipFileHeader* pHeader = (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i];
+		char* pSource = pFile + pHeader->m_uOffset;
 
-		CZipFileHeader* pHeader = m_headers[i];
-
-
-		char* pSour = pFile + pHeader->m_uOffset;
-		
-		if (!pHeader->IsEncrypted())
+		if (pHeader->NeedsDataDescriptor())
+			uExtraHeaderLen = (WORD)(pHeader->IsEncrypted() ? 0 : 4);
+		else
 		{
+			uExtraHeaderLen = pHeader->GetDataDescriptorSize(true);
 			// removing data descriptor
 			pHeader->m_uFlag &= ~8;
 			// update local header:
 			// write modified flag in the local header
-			memcpy(pSour + 6, &pHeader->m_uFlag, 2);
-			uExtraHeaderLen = 4/*ext. header signature*/ + 12/*data descriptor*/;
+			CBytesWriter::WriteBytes(pSource + 6, pHeader->m_uFlag);			
+			pHeader->WriteSmallDataDescriptor(pSource + 14, false);
 		}
-		else
-			// do not remove data descriptors from encrypted files
-			uExtraHeaderLen = 0;
 
-		// update crc32 and sizes' values
-		pHeader->GetCrcAndSizes(pSour+ 14);
-
-		DWORD uToCopy = (i == (iCount - 1) ? uSize : m_headers[i + 1]->m_uOffset)
+		ZIP_SIZE_TYPE uToCopy = (i == (uCount - 1) ? uSize : (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)(i + 1)]->m_uOffset)
 			- pHeader->m_uOffset - uExtraHeaderLen;
-
-		memmove(pFile + uPosInBuffer, pSour, uToCopy);
+		if (uToCopy > 0)
+			// TODO: [postponed] the size_t limit on uToCopy, but creating such a big segment is unlikely (at least at the moment of writing)
+			memmove(pFile + uPosInBuffer, pSource, (size_t)uToCopy);
 
 		uPosInBuffer += uToCopy;
 		pHeader->m_uOffset -= uOffsetToChange;
@@ -652,136 +779,119 @@ bool CZipCentralDir::RemoveDataDescr(bool bFromBuffer)
 	}
 
 	if (bFromBuffer)
-		m_pStorage->m_uBytesInWriteBuffer = uPosInBuffer;
+		m_pStorage->m_uBytesInWriteBuffer = (DWORD)uPosInBuffer;
 	else
 	{
-		m_pStorage->m_iBytesWritten = uPosInBuffer;
+		m_pStorage->m_uBytesWritten = uPosInBuffer;
 		fm.RemoveMapping();
-		m_pStorage->m_pFile->SetLength(uPosInBuffer);
+		m_pStorage->m_pFile->SetLength((ZIP_FILE_USIZE)uPosInBuffer);
 	}
 	return true;
 }
 
 void CZipCentralDir::RemoveHeaders()
 {
-	int iCount = m_headers.GetSize();
-	for (int i = 0; i < iCount; i++)
-		delete m_headers[i];
-	m_headers.RemoveAll();
-}
-
-
-
-void CZipCentralDir::ConvertAll()
-{
-	ASSERT(!m_bConvertAfterOpen);
-	int iCount = m_headers.GetSize();
-	for (int i = 0; i < iCount; i++)
-		ConvertFileName(true, false, m_headers[i]);
-	m_bConvertAfterOpen = true;
+	ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
+	for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
+		delete (*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i];
+	m_pHeaders->RemoveAll();
 }
 
 void CZipCentralDir::BuildFindFastArray( bool bCaseSensitive )
 {
-	m_findarray.RemoveAll();
-	m_bCaseSensitive = bCaseSensitive;
-	m_pCompare = GetCZipStrCompFunc(bCaseSensitive);
-	int iCount = m_headers.GetSize();
-	if (!m_bConvertAfterOpen)
-	{
-		for (int i = 0; i < iCount; i++)
-		{
-			CZipFileHeader fh = *m_headers[i];
-			ConvertFileName(true, false, &fh);
-			InsertFindFastElement(&fh, i); // this method requires the name to be already converted
-		}
-	}
-	else
-		for (int i = 0; i < iCount; i++)
-			InsertFindFastElement(m_headers[i], i);
+	ClearFindFastArray();
+	m_pInfo->m_bCaseSensitive = bCaseSensitive;
+	// for later
+	m_pInfo->m_pCompare = GetCZipStrCompFunc(bCaseSensitive);
+	ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
+
+	for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
+		m_pFindArray->Add(new CZipFindFast((*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i], i));
+	
+	m_pFindArray->Sort(bCaseSensitive ? CompareFindFastCollate : CompareFindFastCollateNoCase);
 }
 
 void CZipCentralDir::EnableFindFast(bool bEnable, bool bCaseSensitive)
 {
-	if (m_bFindFastEnabled == bEnable)
+	if (m_pInfo->m_bFindFastEnabled == bEnable)
 		return;
-	m_bFindFastEnabled = bEnable;
+	m_pInfo->m_bFindFastEnabled = bEnable;
 	if (bEnable)
 		BuildFindFastArray(bCaseSensitive);
 	else
-		m_findarray.RemoveAll();
+		m_pFindArray->RemoveAll();
 }
 
-int CZipCentralDir::FindFile(LPCTSTR lpszFileName, bool bCaseSensitive, bool bSporadically, bool bFileNameOnly)
+ZIP_INDEX_TYPE CZipCentralDir::FindFile(LPCTSTR lpszFileName, bool bCaseSensitive, bool bSporadically, bool bFileNameOnly)
 {
-	// this is required for fast finding and is done only once
-	if (!m_bConvertAfterOpen)
-	{
-		TRACE(_T("%s(%i) : Converting all the filenames.\n"),__FILE__,__LINE__);
-		ConvertAll();
-	}
-	if (!m_bFindFastEnabled)
+	if (!m_pInfo->m_bFindFastEnabled)
 		EnableFindFast(true, bSporadically ? !bCaseSensitive : bCaseSensitive);
-	int iResult = -1;
+	ZIP_INDEX_TYPE uResult = ZIP_FILE_INDEX_NOT_FOUND;
 	if (bFileNameOnly)
 	{
 		//  a non-effective search (treat an array as unsorted)
-		int iSize = m_findarray.GetSize();
-		for (int i = 0; i < iSize; i++)
+
+		// set the proper compare function
+		ZIPSTRINGCOMPARE pCompare = bCaseSensitive == m_pInfo->m_bCaseSensitive ? m_pInfo->m_pCompare : GetCZipStrCompFunc(bCaseSensitive);
+		
+		ZIP_INDEX_TYPE uSize = (ZIP_INDEX_TYPE)m_pFindArray->GetSize();
+		for (ZIP_INDEX_TYPE i = 0; i < uSize; i++)
 		{
-			CZipString sz = GetProperHeaderFileName(m_findarray[i].m_pHeader);
+			CZipString sz = (*m_pFindArray)[(ZIP_ARRAY_SIZE_TYPE)i]->m_pHeader->GetFileName();
 			CZipPathComponent::RemoveSeparators(sz); // to find a dir
 			CZipPathComponent zpc(sz);
 			sz = zpc.GetFileName();
-			if ((sz.*m_pCompare)(lpszFileName) == 0)
+			if ((sz.*pCompare)(lpszFileName) == 0)
 			{
-				iResult = i;
+				uResult = i;
 				break;
 			}
 		}
 	}
-	else if (bCaseSensitive == m_bCaseSensitive)
-		iResult = FindFileNameIndex(lpszFileName);
+	else if (bCaseSensitive == m_pInfo->m_bCaseSensitive)
+		uResult = FindFileNameIndex(lpszFileName);
 	else
 	{
 		if (bSporadically)
 		{
-			//  a non-effective search (treat an array as unsorted)
-			int iSize = m_findarray.GetSize();
-			for (int i = 0; i < iSize; i++)
-				if (CompareElement(lpszFileName, (WORD)i) == 0)
+			// a non-effective search (treat an array as unsorted)
+			// do not use m_pInfo->m_pCompare, as it may be shared
+			ZIPSTRINGCOMPARE pCompare = GetCZipStrCompFunc(bCaseSensitive);			
+			ZIP_INDEX_TYPE uSize = (ZIP_INDEX_TYPE)m_pFindArray->GetSize();
+			for (ZIP_INDEX_TYPE i = 0; i < uSize; i++)
+				if (((*m_pFindArray)[(ZIP_ARRAY_SIZE_TYPE)i]->m_pHeader->GetFileName().*pCompare)(lpszFileName) == 0)
 				{
-					iResult = i;
+					uResult = i;
 					break;
 				}
 		}
 		else
 		{
 			BuildFindFastArray(bCaseSensitive);		
-			iResult = FindFileNameIndex(lpszFileName);
+			uResult = FindFileNameIndex(lpszFileName);
 		}
 	}
-	return iResult == -1 ? -1 : m_findarray[iResult].m_uIndex;	
+	return uResult == ZIP_FILE_INDEX_NOT_FOUND ? ZIP_FILE_INDEX_NOT_FOUND : (*m_pFindArray)[(ZIP_ARRAY_SIZE_TYPE)uResult]->m_uIndex;	
 }
 
-void CZipCentralDir::InsertFindFastElement(CZipFileHeader* pHeader, WORD uIndex)
+ZIP_INDEX_TYPE CZipCentralDir::InsertFindFastElement(CZipFileHeader* pHeader, ZIP_INDEX_TYPE uIndex)
 {
 	CZipString fileName = pHeader->GetFileName();
-	int iSize = m_findarray.GetSize();
+	ZIP_ARRAY_SIZE_TYPE uSize = m_pFindArray->GetSize();
 
 	//	Our initial binary search range encompasses the entire array of filenames:
-	int start = 0;
-	int end = iSize;
+	ZIP_ARRAY_SIZE_TYPE start = 0;
+	ZIP_ARRAY_SIZE_TYPE end = uSize;
 
 	//	Keep halving our search range until we find the right place
 	//	to insert the new element:
 	while ( start < end )
 	{
 		//	Find the midpoint of the search range:
-		int midpoint = ( start + end ) / 2;
+		ZIP_ARRAY_SIZE_TYPE midpoint = ( start + end ) / 2;
 
 		//	Compare the filename with the filename at the midpoint of the current search range:
-		int result = CompareElement(fileName, (WORD)midpoint);
+		int result = CompareElement(fileName, (ZIP_INDEX_TYPE)midpoint);
 
 		//	If our filename is larger, it must fall in the first half of the search range:
 		if ( result > 0 )
@@ -798,29 +908,38 @@ void CZipCentralDir::InsertFindFastElement(CZipFileHeader* pHeader, WORD uIndex)
 		//	If they're equal, we can go ahead and insert here:
 		else
 		{
-			start = midpoint; break;
+			start = midpoint;
+			break;
 		}
 	}
-	m_findarray.InsertAt(start, CZipFindFast(pHeader, WORD(uIndex == WORD(-1) ? iSize : uIndex /* just in case */))); 
+	m_pFindArray->InsertAt(start, new CZipFindFast(pHeader, uIndex == ZIP_FILE_INDEX_UNSPECIFIED ? (ZIP_INDEX_TYPE)uSize : uIndex /* just in case */)); 
+	return (ZIP_INDEX_TYPE)start;
 }
 
-int CZipCentralDir::FindFileNameIndex(LPCTSTR lpszFileName) const
+ZIP_INDEX_TYPE CZipCentralDir::FindFileNameIndex(LPCTSTR lpszFileName) const
 {
-	int start = 0;
-	int end = m_findarray.GetUpperBound();
+	ZIP_ARRAY_SIZE_TYPE start = 0;
+
+	ZIP_ARRAY_SIZE_TYPE end = m_pFindArray->GetSize();
+	if (end == 0)
+		return ZIP_FILE_INDEX_NOT_FOUND;
+	else
+		end--;
 
 	//	Keep halving our search range until we find the given element:
 	while ( start <= end )
 	{
 		//	Find the midpoint of the search range:
-		int midpoint = ( start + end ) / 2;
+		ZIP_ARRAY_SIZE_TYPE midpoint = ( start + end ) / 2;
 
 		//	Compare the given filename with the filename at the midpoint of the search range:
-		int result = CompareElement(lpszFileName, (WORD)midpoint);
+		int result = CompareElement(lpszFileName, (ZIP_INDEX_TYPE)midpoint);
 
 		//	If our filename is smaller, it must fall in the first half of the search range:
 		if ( result > 0 )
 		{
+			if (midpoint == 0)
+				return ZIP_FILE_INDEX_NOT_FOUND;
 			end = midpoint - 1;
 		}
 
@@ -833,20 +952,117 @@ int CZipCentralDir::FindFileNameIndex(LPCTSTR lpszFileName) const
 		//	If they're equal, return the result:
 		else
 		{
-			return midpoint;
+			return (ZIP_INDEX_TYPE)midpoint;
 		}
 	}
 
 	//	Signal failure:
-	return -1;
+	return ZIP_FILE_INDEX_NOT_FOUND;
 }
 
-void CZipCentralDir::RenameFile(WORD uIndex, LPCTSTR lpszNewName)
+void CZipCentralDir::GetComment(CZipString& szComment) const
 {
-	CZipFileHeader* pHeader = m_headers[uIndex];
-	pHeader->SetFileName(lpszNewName);
-	if (!m_bConvertAfterOpen)
-		ZipCompatibility::FileNameUpdate(*pHeader, false);
-	if (m_bFindFastEnabled)
-		BuildFindFastArray(m_bCaseSensitive);
+	ZipCompatibility::ConvertBufferToString(szComment, m_pInfo->m_pszComment, ZipCompatibility::GetDefaultCommentCodePage(m_pArchive->GetSystemCompatibility()));
+}
+
+#ifdef _ZIP_UNICODE_CUSTOM
+
+const CZipStringStoreSettings& CZipCentralDir::GetStringStoreSettings() const
+{
+	return m_pArchive->GetStringStoreSettings();
+}
+
+#endif
+
+bool CZipCentralDir::OnFileNameChange(CZipFileHeader* pHeader)
+{
+	bool result;
+	if (m_pArchive->GetCommitMode() == CZipArchive::cmOnChange)
+		result = m_pArchive->CommitChanges();
+	else
+		result = m_pArchive->CanModify();
+
+	if (result && m_pInfo->m_bFindFastEnabled)
+	{
+		InsertFindFastElement(pHeader, RemoveFindFastElement(pHeader, false));
+	}
+	return result;
+}
+
+bool CZipCentralDir::OnFileCentralChange()
+{
+	if (!m_pArchive->CanModify(true))
+	{
+		return false;
+	}
+
+	RemoveFromDisk();
+	m_pArchive->Finalize(true);
+	return true;
+}
+
+void CZipCentralDir::CreateSharedData()
+{
+	m_pInfo = new CInfo();
+	m_pInfo->Init();	
+	m_pHeaders = new CZipArray<CZipFileHeader*>();
+	m_pFindArray = new CZipArray<CZipFindFast*>();
+}
+
+bool CZipCentralDir::IsAnyFileModified() const
+{
+	ZIP_INDEX_TYPE uCount = (ZIP_INDEX_TYPE)m_pHeaders->GetSize();
+	for (ZIP_INDEX_TYPE i = 0; i < uCount; i++)
+		if ((*m_pHeaders)[(ZIP_ARRAY_SIZE_TYPE)i]->IsModified())
+			return true;
+	return false;
+}
+
+void CZipCentralDir::DestroySharedData()
+{
+	if (!m_pInfo)
+		return;
+#ifdef _ZIP_USE_LOCKING
+	LockAccess();
+	try
+	{
+#endif
+		m_pInfo->m_iReference--;
+		if (m_pInfo->m_iReference <= 0) // <= is just in case instead of ==
+		{
+
+			if (m_pHeaders != NULL)
+			{
+				RemoveHeaders();
+				delete m_pHeaders;
+				m_pHeaders = NULL;
+			}
+			
+			if (m_pFindArray != NULL)
+			{
+				ClearFindFastArray();
+				delete m_pFindArray;
+				m_pFindArray = NULL;
+			}
+#ifdef _ZIP_USE_LOCKING				
+			UnlockAccess();
+#endif
+			delete m_pInfo;
+			m_pInfo = NULL;
+		}
+#ifdef _ZIP_USE_LOCKING
+	}
+	catch(...)
+	{
+		UnlockAccess();
+		throw;
+	}
+	UnlockAccess();
+#endif
+}
+
+
+ZIP_FILE_USIZE CZipCentralDir::LocateSignature()
+{
+	return m_pStorage->LocateSignature(m_gszSignature, 0xFFFF + CENTRAL_DIR_END_SIZE);
 }

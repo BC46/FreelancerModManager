@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -16,449 +16,245 @@
 // Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include <stdafx.h>
+#include <afxconv.h>
 #include "resdll.h"
 #include "FLModManager.h"
 #include "FLModManagerDlg.h"
 #include "Bini.h"
 #include "Shlwapi.h"
 
-CString Error3 = "Error: ";
-#define LOGERROR(x) return theDlg->Log(Error3 + x)
+extern CString Error;
+#define LOGERROR(x) return theDlg->Log(Error + x)
 
 StringResourceDll::StringResourceDll()
 {
 	m_base = 0;
 }
 
-int StringResourceDll::AddStringResource(CString string)
+int StringResourceDll::AddResource(CStringArray& new_resources, CMapStringToPtr& new_ids, CString string)
 {
 	ConvertNewlines(string);
 
-	if(m_new_resources.GetSize() == 0)
+	if (m_base == 0)
 	{
-		if(!FindDllNumber())
+		if (!FindDllNumber())
 		{
 			return -1;
 		}
 	}
 
-	bool found = false;
-	for(int id = 0;id < m_new_resources.GetSize();id++)
+	void* id;
+	// Always create a unique id for a single space, to assist rumor/info creation.
+	if (string == " " || !new_ids.Lookup(string, id))
 	{
-		if ( m_new_resources[id] == string )
+		if (new_resources.GetSize()>=32768)
 		{
-			found = true;
-			break;
-		}
-	}
-	if(!found)
-	{
-		if(id>=2000)
-		{
-			theDlg->Log("Error: too many string resources! (>=2000)");
+			theDlg->Log(Error + "too many resources!");
 			return 0;
 		}
-		m_new_resources.Add(string);
-	}
-
-	return id+m_base+1;
+		id = (void*)new_resources.Add(string);
+		if (string != " ")
+			new_ids[string] = id;
+	}	
+	return m_base + (int)id;
 }
 
-int StringResourceDll::AddXMLResource(CString string)
+int StringResourceDll::AddStringResource(const CString& string)
 {
-	ConvertNewlines(string);
+	return AddResource(m_new_resources, m_new_resources_ids, string);
+}
 
-	if(m_new_resources.GetSize() == 0 && m_new_xmlresources.GetSize() == 0 )
-	{
-		if(!FindDllNumber())
-		{
-			return -1;
-		}
-	}
-
-	bool found = false;
-	for(int id = 0;id < m_new_xmlresources.GetSize();id++)
-	{
-		if ( m_new_xmlresources[id] == string )
-		{
-			found = true;
-			break;
-		}
-	}
-	if ( !found )
-	{
-		m_new_xmlresources.Add(string);
-	}
-	return (id+2000)+m_base+1;
+int StringResourceDll::AddXMLResource(const CString& string)
+{
+	int id = AddResource(m_new_xmlresources, m_new_xmlresources_ids, string);
+	if (id > 0)
+		id += 32768;
+	return id;
 }
 
 bool StringResourceDll::MakeResourceDLL()
 {
-	if(m_new_resources.GetSize() <= 0 && m_new_xmlresources.GetSize() <= 0)
+	if (m_base == 0)
 		return false;
 
-	CString DLLPath = theDlg->Directory + "\\EXE\\" + DestDllFileName;
+	CString DLLPath = theDlg->ExeDir + DestDllFileName;
 
-	if(!SHCopyFile(theApp.AppDir + "\\template.dll",DLLPath))
+	if (!SHCopyFile(theApp.AppDir + "template.dll",DLLPath))
 	{
-		MessageBox(NULL,"SHCopyFile failed in MakeResourceDLL: '" + theApp.AppDir + "\\template.dll" + "' to '" + DLLPath + "'","Error",MB_OK);
-		theDlg->Log("Error: SHCopyFile failed in MakeResourceDLL: '" + theApp.AppDir + "\\template.dll" + "' to '" + DLLPath + "'");
-		return false;
+		CString msg = "SHCopyFile failed in MakeResourceDLL: '" + theApp.AppDir + "template.dll" + "' to '" + DLLPath + "'.";
+		MessageBox(NULL,msg,"Error",MB_ICONHAND);
+		LOGERROR(msg);
 	}
+	CModScript::RestoreFiles.AddHead("");
+	CModScript::RestoreFiles.AddHead(DLLPath);
 
 	USES_CONVERSION;
-	HANDLE resources_handle = BeginUpdateResourceW(A2CW(DLLPath.GetBuffer()),TRUE);
-	DLLPath.ReleaseBuffer();
+	HANDLE resources_handle = BeginUpdateResourceW(A2CW(DLLPath.GetString()),TRUE);
 
-	if ( resources_handle == NULL )
+	if (resources_handle == NULL)
 	{
 		CString tmp;
 		tmp.FormatMessage("Error #%1!d!",GetLastError());
 		AfxMessageBox(tmp);
-		MessageBox(NULL,"BeginUpdateResource failed; possibly missing Unicode dll?","Error",MB_OK | MB_ICONHAND );
-		theDlg->Log("Error: BeginUpdateResource failed; possibly missing Unicode dll?");
-		return false;
+		tmp = "BeginUpdateResource failed; possibly missing Unicode dll?";
+		MessageBox(NULL,tmp,"Error",MB_OK | MB_ICONHAND );
+		LOGERROR(tmp);
 	}
 
 	BOOL no_error = TRUE;
-	for(int i = 0; i<= m_new_resources.GetSize(); i+= 16 )
+	short *buffer = NULL;
+	int buff_capacity = 0;
+	CString value[16];
+	for (int i = 0; i < m_new_resources.GetSize(); i += 16)
 	{
-		CString value[16];
-		int buff_length = 0;
-		for(int j=0;j<16;j++)
+		int buff_length = 16;
+		for (int j=0;j<16;j++)
 		{			
 			value[j].Empty();
-			if ( i == 0 && j == 0)
-				buff_length ++;
-			else
+			if (i+j < m_new_resources.GetSize())
 			{
-				if ( i+j <= m_new_resources.GetSize() )
-				{
-					value[j] = m_new_resources[i+j-1];
-					buff_length += 1 + value[j].GetLength() * 1;
-				}
-				else
-					buff_length ++;
+				value[j] = m_new_resources[i+j];
 			}
+			buff_length += value[j].GetLength();
 		}
 
-		if ( buff_length != 0 )
+		if (buff_length > buff_capacity)
 		{
-			short *buffer = new short[buff_length];
-
-			int index = 0;
-			for(int j=0;j<16;j++)
-			{
-				if ( value[j].IsEmpty() )
-				{
-					buffer[index] = 0;
-					index++;
-				}
-				else
-				{
-					OutputDebugString(value[j]);
-					OutputDebugString("\n");
-
-					int ssize = value[j].GetLength();
-					BSTR b = value[j].AllocSysString();
-					buffer[index] = (short)ssize;
-					index++;
-					memcpy(buffer+index,b,ssize*2);
-					index += ssize;
-					SysFreeString(b);
-				}
-			}
-
-			no_error &= UpdateResourceW(
-				resources_handle,  // update-file handle
-				(LPCWSTR)(const unsigned short *)RT_STRING,   // address of resource type to update
-				(LPCWSTR)(const unsigned short *)MAKEINTRESOURCE(i/16 + 1), // address of resource name to update
-				(unsigned short)MAKELANGID(LANG_NEUTRAL,SUBLANG_NEUTRAL) , // language identifier of resource
-				(void *)buffer,  // address of resource data
-				buff_length*2   // length of resource data, in bytes
-				);
-
-			delete buffer;
+			delete[] buffer;
+			buffer = new short[buff_length];
+			buff_capacity = buff_length;
 		}
+
+		short *index = buffer;
+		for (int j=0;j<16;j++)
+		{
+			int ssize = value[j].GetLength();
+			*index++ = (short)ssize;
+			if (ssize != 0)
+			{
+				BSTR b = value[j].AllocSysString();
+				memcpy(index,b,ssize*2);
+				index += ssize;
+				SysFreeString(b);
+			}
+		}
+
+		no_error &= UpdateResourceW(
+			resources_handle,  // update-file handle
+			(LPCWSTR)(const unsigned short *)RT_STRING,   // address of resource type to update
+			(LPCWSTR)(const unsigned short *)MAKEINTRESOURCE(i/16 + 1), // address of resource name to update
+			(unsigned short)MAKELANGID(LANG_NEUTRAL,SUBLANG_NEUTRAL) , // language identifier of resource
+			(void *)buffer,  // address of resource data
+			buff_length*2   // length of resource data, in bytes
+			);
 	}
 
-	for(int i = 0; i< m_new_xmlresources.GetSize(); i++)
+	for (int i = 0; i < m_new_xmlresources.GetSize(); i++)
 	{
-		int buff_length = (m_new_xmlresources[i].GetLength());
+		bool addBOM = (m_new_xmlresources[i][0] == '<');
+		int buff_length = m_new_xmlresources[i].GetLength();
+		if (addBOM)
+			buff_length++;
 
-		short *buffer = new short[buff_length];
+		if (buff_length > buff_capacity)
+		{
+			delete[] buffer;
+			buffer = new short[buff_length];
+			buff_capacity = buff_length;
+		}
 		
 		BSTR b = m_new_xmlresources[i].AllocSysString();
-		//buffer[0] = (short)ssize;
-		memcpy(buffer,b,buff_length*2);
+		if (addBOM)
+		{
+			buffer[0] = (short)0xFEFF;
+			memcpy(buffer+1,b,(buff_length-1)*2);
+		}
+		else
+		{
+			memcpy(buffer,b,buff_length*2);
+		}
 		SysFreeString(b);
 
 		no_error &= UpdateResourceW(
 			resources_handle,  // update-file handle
 			(LPCWSTR)23,   // address of resource type to update
-			(LPCWSTR)(const unsigned short *)MAKEINTRESOURCE(i+1+2000), // address of resource name to update
+			(LPCWSTR)(const unsigned short *)MAKEINTRESOURCE(i+32768), // address of resource name to update
 			(unsigned short)MAKELANGID(LANG_NEUTRAL,SUBLANG_NEUTRAL) , // language identifier of resource
 			(void *)buffer,  // address of resource data
 			buff_length*2   // length of resource data, in bytes
 			);
-
-		if(i%60==0 && i < m_new_xmlresources.GetSize()-1)
-		{
-			no_error &= EndUpdateResourceW(resources_handle, FALSE );
-			resources_handle = BeginUpdateResourceW(A2CW(DLLPath.GetBuffer()),FALSE);
-			DLLPath.ReleaseBuffer();
-		}
-
-		delete buffer;
 	}
+	delete[] buffer;
 
-	no_error &= EndUpdateResourceW(resources_handle, FALSE );
-	if ( !no_error )
+	no_error &= EndUpdateResourceW(resources_handle, FALSE);
+	if (!no_error)
 	{
-		DWORD tmp = GetLastError();
-		LPVOID lpMsgBuf;
+		LPTSTR lpMsgBuf;
 		FormatMessage( 
 			FORMAT_MESSAGE_ALLOCATE_BUFFER | 
 			FORMAT_MESSAGE_FROM_SYSTEM | 
 			FORMAT_MESSAGE_IGNORE_INSERTS,
 			NULL,
 			GetLastError(),
-			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), // Default language
+			0,
 			(LPTSTR) &lpMsgBuf,
 			0,
 			NULL 
 			);
-		// Process any inserts in lpMsgBuf.
-		// ...
-		// Display the string.
-		::MessageBox(NULL,"An error occured during the creation of the resource dll.","Error",MB_OK | MB_ICONHAND );
-		MessageBox( NULL, (LPCTSTR)lpMsgBuf, "Error description:", MB_OK | MB_ICONINFORMATION );
-		// Free the buffer.
-		LocalFree( lpMsgBuf );
+		MessageBox(NULL,CString("An error occurred creating the resource DLL.\n\n") + lpMsgBuf,"Error",MB_ICONHAND);
+		LocalFree(lpMsgBuf);
 
 		return false;
 	}		
-
-
-	int LineNumber = 0;
-	CStdioFile myFile;
-	CFileException fileException;
-	CStringArray FileBuffer;
-	CString buffer;
-
-	CString FLIni = theDlg->Directory + "\\EXE\\Freelancer.ini";
-
-	if(!myFile.Open(FLIni,CFile::modeNoTruncate | CFile::modeRead | CFile::shareDenyNone,&fileException))
-	{
-		char buf[300];
-		sprintf(buf, "Can't open file %s, error = %u\n",FLIni, fileException.m_cause );
-		fileException.ReportError();
-		LOGERROR(buf);
-	}
-
-	FileBuffer.RemoveAll();
-	while(myFile.ReadString(buffer))
-	{
-		buffer.Trim();
-		FileBuffer.Add(buffer);
-	}
-	myFile.Close();
-
-
-	CStringArray TmpArray;
-	TmpArray.Add("[Resources]");
-	CModScript::FileSearch(TmpArray,FileBuffer,LineNumber);
-	if(LineNumber <= 0)
-	{
-		LOGERROR("can't find [Resources] section in freelancer.ini!");
-	}
-
-	TmpArray.RemoveAll();
-	TmpArray.Add("");
-	CModScript::FileSearch(TmpArray,FileBuffer,LineNumber);
-	if(LineNumber <= 0)
-	{
-		LOGERROR("can't find an empty line after the [Resources] section in freelancer.ini!");
-	}
-	FileBuffer.InsertAt(LineNumber,"DLL = " + DestDllFileName + " ;added by FLMM. DO NOT EDIT");
-
-
-
-	char buf[400];
-	strcpy(buf,FLIni.GetBuffer());
-	FLIni.ReleaseBuffer();
-	strcat(buf,".flmmbak");
-	if(PathFileExists(FLIni.GetBuffer()) && !PathFileExists(buf))
-	{
-		FLIni.ReleaseBuffer();
-		SHCopyFile(FLIni,buf);
-	}
-	else
-	{
-		FLIni.ReleaseBuffer();
-	}
-
-
-	MakeReadOnly(FLIni,false);
-
-	if(!myFile.Open(FLIni,CFile::modeCreate | CStdioFile::modeWrite,&fileException))
-	{
-		char buf[300];
-		sprintf(buf, "Can't open file %s, error = %u\n", FLIni, fileException.m_cause );
-		fileException.ReportError();
-		LOGERROR(buf);
-	}
-	for(int j=0;j<FileBuffer.GetCount();j++)
-	{
-		if(j==FileBuffer.GetCount()-1)
-			myFile.WriteString(FileBuffer[j]);
-		else
-			myFile.WriteString(FileBuffer[j]+"\n");
-	}
-	myFile.Close();
 
 	return true;
 }
 
 bool StringResourceDll::FindDllNumber()
 {
-	int LineNumber = 0,numDLLs = 0;
-	CStdioFile myFile;
-	CFileException fileException;
+	int LineNumber = 0,SectionEnd,numDLLs = 0;
 	CStringArray FileBuffer;
 	CString buffer;
 
-	CString FLIni = theDlg->Directory + "\\EXE\\Freelancer.ini";
-
-	if(!myFile.Open(FLIni,CFile::modeNoTruncate | CFile::modeRead | CFile::shareDenyNone,&fileException))
+	if (!CModScript::ReadFile(theDlg->FLIni,FileBuffer,&buffer))
 	{
-		char buf[300];
-		sprintf(buf, "Can't open file %s, error = %u\n",FLIni, fileException.m_cause );
-		fileException.ReportError();
-		LOGERROR(buf);
+		LOGERROR(buffer);
 	}
 
-	FileBuffer.RemoveAll();
-	while(myFile.ReadString(buffer))
+	LineNumber = CModScript::FindSection("[Resources]",FileBuffer,LineNumber,SectionEnd);
+	if (LineNumber < 0)
 	{
-		buffer.Trim();
-		FileBuffer.Add(buffer);
-	}
-	myFile.Close();
-
-
-	CStringArray TmpArray;
-	TmpArray.Add("[Resources]");
-
-	CModScript::FileSearch(TmpArray,FileBuffer,LineNumber);
-
-	if(LineNumber <= 0)
-	{
-		LOGERROR("unable to find '[Resources]' in freelancer.ini");
+		LOGERROR("unable to find '[Resources]' in Freelancer.ini.");
 	}
 
-	LineNumber++;
-	while(FileBuffer[LineNumber++].Left(3).CompareNoCase("DLL") == 0)
-		numDLLs++;
-
-	switch(numDLLs)
+	while (LineNumber < SectionEnd)
 	{
-	case 5:
-		m_base = 0x60000;
-		break;
-	case 6:
-		m_base = 0x70000;
-		break;
-	case 7:
-		m_base = 0x80000;
-		break;
-	case 8:
-		m_base = 0x90000;
-		break;
-	case 9:
-		m_base = 0xA0000;
-		break;
-	case 10:
-		m_base = 0xB0000;
-		break;
-	case 11:
-		m_base = 0xC0000;
-		break;
-	case 12:
-		m_base = 0xD0000;
-		break;
-	case 13:
-		m_base = 0xE0000;
-		break;
-	case 14:
-		m_base = 0xF0000;
-		break;
-	default:
-		LOGERROR("too many resource DLL's listed in freelancer.ini; deactivate some mods and try again");
+		CString key = FileBuffer[LineNumber];
+		int sep = key.Find('=');
+		if (sep >= 0)
+			key.Truncate(sep);
+		key.Trim().MakeUpper();
+		if (key == "DLL")
+			numDLLs++;
+		LineNumber++;
 	}
 
-	CString Tmp;
-	int i=1;
-	while(true)
+	m_base = (numDLLs + 1) << 16;
+
+	for (int i=1;; i++)
 	{
-		Tmp.FormatMessage(theDlg->Directory + "\\EXE\\flmm%1!d!.dll",i);
-		if(!PathFileExists(Tmp.GetBuffer()))
+		DestDllFileName.FormatMessage("flmm%1!d!.dll",i);
+		buffer = theDlg->ExeDir + DestDllFileName;
+		if (!PathFileExists(buffer))
 		{
-			Tmp.ReleaseBuffer();
-			DestDllFileName.FormatMessage("flmm%1!d!.dll",i);
 			break;
 		}
-		else
-		{
-			Tmp.ReleaseBuffer();
-			i++;
-		}
 	}
-
-	return true;
-}
-
-bool StringResourceDll::RemoveResourceDLL(void)
-{
-	if(!SHDeleteFile(theDlg->Directory + "\\EXE\\" + DestDllFileName))
-	{
-		MessageBox(NULL,"SHDeleteFile failed in RemoveResourceDLL: '" + theDlg->Directory + "\\EXE\\" + DestDllFileName + "'","Error",MB_OK);
-		theDlg->Log("SHDeleteFile failed in RemoveResourceDLL: '" + theDlg->Directory + "\\EXE\\" + DestDllFileName + "'");
-		return false;
-	}
-
-	int LineNumber = 0;
-	CStdioFile myFile;
-	CFileException fileException;
-	CStringArray FileBuffer;
-	CString buffer;
-
-	CString FLIni = theDlg->Directory + "\\EXE\\Freelancer.ini";
-
-	char tmp[300];
-	strcpy(tmp,FLIni.GetBuffer());
-	FLIni.ReleaseBuffer();
-	strcat(tmp,".flmmbak");
-	if(PathFileExists(tmp))
-	{
-		SHDeleteFile(FLIni);
-		if(!SHRenameFile(tmp,FLIni))
-		{
-			LOGERROR("SHRenameFile failed ('" + tmp + "' to '" + FLIni + "')");
-		}
-	}
-	CModScript::IgnoreFiles.AddTail(FLIni.MakeLower());
 
 	return true;
 }
 
 void StringResourceDll::ConvertNewlines(CString &string)
 {
-	//int pos = string.Find("\\n");
 	string.Replace("\\n","\n");
-	//while(pos >= 0)
-	//{
-	//	string = string.Left(pos) + string.Mid(pos+2);
-	//	pos = string.Find("\\n");
-	//}
 }

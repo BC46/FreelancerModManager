@@ -1,17 +1,15 @@
 ////////////////////////////////////////////////////////////////////////////////
-// $Workfile: ZipCompatibility.h $
-// $Archive: /ZipArchive/ZipCompatibility.h $
-// $Date: 02-01-19 18:03 $ $Author: Tadeusz Dracz $
-////////////////////////////////////////////////////////////////////////////////
 // This source file is part of the ZipArchive library source distribution and
-// is Copyright 2000-2003 by Tadeusz Dracz (http://www.artpol-software.com/)
+// is Copyrighted 2000 - 2010 by Artpol Software - Tadeusz Dracz
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
 // as published by the Free Software Foundation; either version 2
 // of the License, or (at your option) any later version.
 // 
-// For the licensing details see the file License.txt
+// For the licensing details refer to the License.txt file.
+//
+// Web Site: http://www.artpol-software.com
 ////////////////////////////////////////////////////////////////////////////////
 
 
@@ -21,87 +19,202 @@
 *
 */
 
-#if !defined(AFX_ZIPCOMPATIBILITY_H__8E8B9904_84C7_4B22_B364_A10ED0E7DAD6__INCLUDED_)
-#define AFX_ZIPCOMPATIBILITY_H__8E8B9904_84C7_4B22_B364_A10ED0E7DAD6__INCLUDED_
+#if !defined(ZIPARCHIVE_ZIPCOMPATIBILITY_DOT_H)
+#define ZIPARCHIVE_ZIPCOMPATIBILITY_DOT_H
 
 #if _MSC_VER > 1000
 #pragma once
-#endif // _MSC_VER > 1000
+#endif
 
 class CZipAutoBuffer;
 class CZipFileHeader;
 
+#include "ZipString.h"
+#include "ZipPlatform.h"
 /**
-	Functions that provides the proper conversion of attributes 
-	and filename strings between different system platforms.
+	Includes functions that provide support for the proper conversion of attributes 
+	and filenames between different system platforms.
 */
 namespace ZipCompatibility  
 {
 	/**
 		The codes of the compatibility of the file attribute information.
-		\see CZipArchive::GetSystemCompatibility
-		\see CZipFileHeader::GetSystemCompatibility
-		\see ZipPlatform::GetSystemID
+
+		\see
+			CZipArchive::GetSystemCompatibility
+		\see
+			CZipFileHeader::GetSystemCompatibility
+		\see
+			ZipPlatform::GetSystemID
 	*/
 	enum ZipPlatforms
 	{		   
-			   zcDosFat,		///< MS-DOS and OS/2 (FAT / VFAT / FAT32 file systems)
-               zcAmiga,			///< Amiga 
-               zcVaxVms,		///< VAX/VMS
-               zcUnix,			///< Unix / Linux
-               zcVmCms,			///< VM/CMS
-               zcAtari,			///< Atari ST
-               zcOs2Hpfs,		///<  OS/2 H.P.F.S.
-               zcMacintosh,		///< Macintosh 
-               zcZsystem,		///< Z-System
-               zcCpm,			///< CP/M 
-               zcNtfs			///< Windows NTFS
+	   zcDosFat,		///< MS-DOS and OS/2 (FAT / VFAT / FAT32 file systems)
+       zcAmiga,			///< Amiga 
+       zcVaxVms,		///< VAX/VMS
+       zcUnix,			///< Unix / Linux
+       zcVmCms,			///< VM/CMS
+       zcAtari,			///< Atari ST
+       zcOs2Hpfs,		///< OS/2 H.P.F.S.
+       zcMacintosh,		///< Macintosh 
+       zcZsystem,		///< Z-System
+       zcCpm,			///< CP/M 
+	   zcTops20,		///< TOPS-20
+       zcNtfs,			///< Windows NTFS
+	   zcQDos,			///< SMS/QDOS
+	   zcAcorn,			///< Acorn RISC OS
+	   ZcMvs,			///< MVS
+	   zcVfat,			///< Win32 VFAT
+	   zcAtheOS,		///< AtheOS
+	   zcBeOS,			///< BeOS
+	   zcTandem,		///< Tandem NSK
+	   zcTheos,			///< Theos
+	   zcMacDarwin,		///< Mac OS/X (Darwin)
+	   zcLast			///< For the internal use
 	};
 
-/**
-	Check whether the system with the given code is supported by the ZipArchive library.
-	\param	iCode
-		\link #ZipPlatforms the system code \endlink
-	\return	\c true if supported
-*/
-	bool IsPlatformSupported(int iCode);
+	/**
+		Platform independent attributes.
+	*/
+	enum InternalFileAttributes
+	{
+		attROnly	= 0x01,	///< Read-only attribute.
+		attHidd		= 0x02,	///< Hidden attribute.
+		attSys		= 0x04,	///< System attribute.
+		attDir		= 0x10,	///< Directory attribute.
+		attArch		= 0x20	///< Archived attribute.
+	};
 
+	ZIP_API DWORD GetAsInternalAttributes(DWORD uAttr, int iFromSystem);
 
-/**
-	Convert the system attributes between different system platforms.
-	It calls one of the converting functions.
-	\param	uAttr
-		attributes to convert
-	\param	iFromSystem
-		system code to convert from 
-	\param	iToSystem
-		system code to convert to
-	\return	the converted attributes
-	\note Throws exceptions.
-	\see ZipPlatforms
-*/
-	DWORD ConvertToSystem(DWORD uAttr, int iFromSystem, int iToSystem);
+	/**
+		Checks whether the system with the given code is supported by the ZipArchive Library.
 
-/**
-	Convert the filename of the file inside archive.
-	This conversion may not change the size of the filename, otherwise an
-	error may occur in #ReadLocal while comparing the filename sizes.
-	\param header 
-		the file header to have the filename converted
-	\param	bFromZip		
-		if \c true convert the path from the from it is stored in the archive
-		to the current system compatible form; otherwise vice-versa.
-	\see CZipCentralDir::ConvertFileName
-*/	void FileNameUpdate(CZipFileHeader& header, bool bFromZip);
+		\param iCode
+			One of the #ZipPlatforms values to check.
 
-/**
-	Change the slash to backslash or vice-versa in \e buffer.
-	\param	buffer
-	\param	bReplaceSlash
-		if \c true, change slash to backslash
-*/
-	void SlashBackslashChg(CZipAutoBuffer& buffer, bool bReplaceSlash);
+		\return
+			\c true, if supported; \c false otherwise.
+	*/
+	ZIP_API bool IsPlatformSupported(int iCode);
 
+	/**
+		Converts the system attributes between different system platforms.
+
+		\param uAttr
+			The attributes to convert.
+
+		\param iFromSystem
+			The system code to convert \a uAttr from.
+
+		\param iToSystem
+			The system code to convert \a uAttr to.
+
+		\return
+			The converted attributes.
+
+		
+		\see
+			ZipPlatforms
+	*/
+	ZIP_API DWORD ConvertToSystem(DWORD uAttr, int iFromSystem, int iToSystem);
+
+	/**
+		Converts the string stored in \a buffer using the given code page.
+
+		\param buffer
+			The buffer to convert the string from.
+
+		\param szString
+			The string to receive the result.
+
+		\param uCodePage
+			The code page used in conversion.
+	*/
+	ZIP_API void ConvertBufferToString(CZipString& szString, const CZipAutoBuffer& buffer, UINT uCodePage);
+	
+	/**
+		Converts the \a lpszString using the given code page.
+
+		\param lpszString
+			The string to convert from.
+
+		\param buffer
+			The buffer to receive the result.
+
+		\param uCodePage
+			The code page used in conversion.
+	*/
+	ZIP_API void ConvertStringToBuffer(LPCTSTR lpszString, CZipAutoBuffer& buffer, UINT uCodePage);
+
+	/**
+		Changes the path separators from slash to backslash or vice-versa in \a szFileName.
+
+		\param szFileName
+			The filename to have the path separators changed.
+
+		\param	bReplaceSlash
+			If \c true, changes slash to backslash. If \c false, changes backslash to slash.
+	*/
+	ZIP_API void SlashBackslashChg(CZipString& szFileName, bool bReplaceSlash);
+
+	/**
+		Normalizes path separators to the default character used by the current platform.
+
+		\param szFileName
+			The filename to have the path separators normalized.
+	*/
+	ZIP_API void NormalizePathSeparators(CZipString& szFileName);
+
+	/**
+		Returns the default filename code page for the given platform.
+
+		\param iPlatform
+			One of the ZipCompatibility::ZipPlatforms values.	
+
+		\return 
+			The default filename code page.
+	*/
+	ZIP_API UINT GetDefaultNameCodePage(int iPlatform);
+
+	
+	/**
+		Returns the default filename code page for the current platform.
+
+		\return 
+			The default filename code page.
+	*/
+	ZIP_API UINT GetDefaultNameCodePage();
+
+	/**
+		Returns the default comment code page.
+
+		\param iPlatform
+			One of the ZipCompatibility::ZipPlatforms values.
+
+		\return 
+			The default comment code page.
+	*/
+	ZIP_API UINT GetDefaultCommentCodePage(int iPlatform);
+
+	/**
+		Returns the default password code page.
+
+		\param iPlatform
+			One of the ZipCompatibility::ZipPlatforms values.
+
+		\return 
+			The default password code page.
+	*/
+	ZIP_API UINT GetDefaultPasswordCodePage(int iPlatform);
+
+	/**
+		Returns the default comment code page for the current platform.
+
+		\return 
+			The default comment code page.
+	*/
+	ZIP_API UINT GetDefaultCommentCodePage();
 };
 
-#endif // !defined(AFX_ZIPCOMPATIBILITY_H__8E8B9904_84C7_4B22_B364_A10ED0E7DAD6__INCLUDED_)
+#endif // !defined(ZIPARCHIVE_ZIPCOMPATIBILITY_DOT_H)

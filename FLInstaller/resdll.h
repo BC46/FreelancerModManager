@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -24,17 +24,18 @@ class StringResourceDll
 public:
 	StringResourceDll();
 
-	int AddStringResource(CString string);
-	int AddXMLResource(CString string);
+	int AddStringResource(const CString& string);
+	int AddXMLResource(const CString& string);
 	bool MakeResourceDLL();
 private:
 	bool FindDllNumber();
 	void ConvertNewlines(CString &string);
+	int AddResource(CStringArray& new_resource, CMapStringToPtr& new_ids, CString string);
 	unsigned int m_base;
-	CArray<CString,CString> m_new_resources;
-	CArray<CString,CString> m_new_xmlresources;
-	CArray<int,int> m_new_xmlresources_ids;
+	CStringArray m_new_resources;
+	CStringArray m_new_xmlresources;
+	CMapStringToPtr m_new_resources_ids;
+	CMapStringToPtr m_new_xmlresources_ids;
 public:
 	CString DestDllFileName;
-	bool RemoveResourceDLL(void);
 };

@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -17,7 +17,26 @@
 
 #pragma once
 
-#define MAX_NUM_MODS			300
+#include "StringSet.h"
+
+enum { COPYFILE,
+	   RENAMEFILE,
+	   FILEAPPEND,
+	   FILEINSERT,
+	   FILEREPLACE,
+	   FILETRANSFORM,
+	   HEXEDIT,
+	   MULTISECTIONREPLACE,
+	   SECTIONAPPEND,
+	   SECTIONMODIFY,
+	   SECTIONDELETE,
+	   SECTIONINSERT,
+	   SECTIONREPLACE,
+	   SECTIONTRANSFORM,
+
+	   SectionMethod = MULTISECTIONREPLACE,
+	   SectionMethodUsesDest = SECTIONINSERT,
+	 };
 
 struct MSHeader
 {
@@ -27,15 +46,45 @@ struct MSHeader
 	CString Author;
 	CString Description;
 	CString URL;
-	CString ModUpdateURL;
+	CStringArray ModUpdateURL;
 	bool SaveSafe;
 	bool Exclusive;
 };
 
+class MyCStringArray : public CStringArray 
+{
+public:
+
+    MyCStringArray& operator = (const MyCStringArray& s)
+    {
+        Copy(s);
+        return *this;
+    }
+    CStringArray& operator = (const CStringArray& s)
+    {
+        Copy(s);
+        return *this;
+    }
+};
+
 struct MSOptionItem
 {
-	short Id;
+	int Id;
 	CString Name;
+	MyCStringArray Value;
+	CArray<MyCStringArray> Source;
+
+	MSOptionItem& operator = (const MSOptionItem& s)
+	{
+		if (this != &s)
+		{
+			Id = s.Id;
+			Name = s.Name;
+			Value.Copy(s.Value);
+			Source.Copy(s.Source);
+		}
+		return *this;
+	}
 };
 
 class MSOption
@@ -52,15 +101,14 @@ public:
         {
 			Id = s.Id;
 			Name = s.Name;
-			Item.RemoveAll();
-			Item.Append(s.Item);
+			Item.Copy(s.Item);
 			SaveSafe = s.SaveSafe;
 		}
 		return *this;
 	}
 
-	short Id;
-	short selectedItem;
+	int Id;
+	int selectedItem;
 	CString Name;
 	CArray<MSOptionItem> Item;
 	bool SaveSafe;
@@ -68,55 +116,30 @@ public:
 
 struct MSDataOption
 {
-	short OptionId;
-	short ItemId;
-};
-
-class MyCStringArray : public CStringArray 
-{
-public:
-
-    MyCStringArray& operator = (const MyCStringArray& s)
-    {
-        if (this != &s)
-        {
-           RemoveAll();
-           Append(s);
-        }
-        return *this;
-    }
-    CStringArray& operator = (const CStringArray& s)
-    {
-        if (this != &s)
-        {
-           RemoveAll();
-           Append(s);
-        }
-        return *this;
-    }
-};
-
-struct MSResourceData
-{
-	CString name;
-	bool isString;
-	CString resourceData;
+	int OptionId;
+	int ItemId;
 };
 
 class MSData
 {
 public:
-	enum SubType { None, Restart, Cache };
+	enum SubType { None, Restart, Cache, SaveGame };
+	enum ScanType { Option = 1, Resource, Both }; // Bitmask
 
 	MSData()
 	{
 		MethodType = -1;
 		numTimes = 1;
-		ScanFile = false;
+		StartLine = 0;
+		Next = -1;
+		ScanFile = 0;
 		IgnoreErrors = false;
 		newFile = false;
+		InsertAfter = false;
 		Skip = false;
+		NotOption = false;
 		subType = SubType::None;
+		DataLineNumber = 0;
 	}
 	MSData& operator = (const MSData& s)
 	{
@@ -125,24 +148,28 @@ public:
 			MethodType = s.MethodType;
 			FileToModify = s.FileToModify;
 			FileToCopy = s.FileToCopy;
-			OptionArray.RemoveAll();
-			OptionArray.Append(s.OptionArray);
-			Section.RemoveAll();
-			Section.Append(s.Section);
-			Dest.RemoveAll();
-			Dest.Append(s.Dest);
-			Source.RemoveAll();
-			Source.Append(s.Source);
+			OptionArray.Copy(s.OptionArray);
+			Section.Copy(s.Section);
+			Dest.Copy(s.Dest);
+			Source.Copy(s.Source);
 			numTimes = s.numTimes;
+			StartLine = s.StartLine;
+			Next = s.Next;
 			ScanFile = s.ScanFile;
 			IgnoreErrors = s.IgnoreErrors;
 			newFile = s.newFile;
+			InsertAfter = s.InsertAfter;
+			NotOption = s.NotOption;
 			subType = s.subType;
+			XMLFileName = s.XMLFileName;
+			DataLineNumber = s.DataLineNumber;
+			SectionLineNumber.Copy(s.SectionLineNumber);
+			DestLineNumber.Copy(s.DestLineNumber);
 		}
 		return *this;
 	}
 
-	short MethodType;
+	int MethodType;
 	CString FileToModify;
 	CString FileToCopy;
 
@@ -151,12 +178,21 @@ public:
 	CArray<MyCStringArray> Section;
 	CArray<MyCStringArray> Dest;
 	CArray<MyCStringArray> Source;
-	short numTimes;
-	bool ScanFile;
-	bool newFile;
+	int numTimes;
+	int StartLine;
+	int Next;
+	BYTE ScanFile;
 	bool IgnoreErrors;
+	bool newFile;
+	bool InsertAfter;
 	bool Skip;
-	SubType subType;
+	bool NotOption;
+	BYTE subType;
+
+	CString XMLFileName;
+	UINT DataLineNumber;
+	CUIntArray SectionLineNumber;
+	CUIntArray DestLineNumber;
 };
 
 class StringResourceDll;
@@ -173,43 +209,58 @@ public:
 	bool Activate(bool Test = false);
 	bool Deactivate(bool Test = false);
 	void SetActivationState(bool state);
-	static private bool FindSectionEnd(CStringArray& FileBuffer, int& LineNumber);
-	static bool FileSearch(CString SearchString, CStringArray& FileBuffer, int& LineNumber, bool OneSection = false);
-	static bool FileSearch(CStringArray& SearchString, CStringArray& FileBuffer, int& LineNumber, bool OneSection = false);
+	int FindModOption(int id) const;
+	int FindModOptionItem(const CArray<MSOptionItem>& OptionItem, int id) const;
+	static int FindSection(const CString& Section, CStringArray& FileBuffer, int& LineNumber, int& SectionEnd);
+	static int FindSection(CStringArray& Section, CStringArray& FileBuffer, int& LineNumber, int& SectionEnd);
+	static bool FileSearch(CString SearchString, CStringArray& FileBuffer, int& LineNumber, int StartLine, int StopLine);
+	static bool FileSearch(CString SearchString, CStringArray& FileBuffer, int& LineNumber, int StopLine = -1);
+	static bool FileSearch(CStringArray& SearchString, CStringArray& FileBuffer, int& LineNumber, int StopLine = -1);
+	static bool IniCompare(const CString& line1, const CString& line2);
+	static CString NotFound(const CString& XMLFile, UINT LineNumber, LPCSTR type, int repeat, const CStringArray& search, const CString& file);
+	static CString NotFound(const CString& XMLFile, UINT LineNumber, LPCSTR type, int repeat, const CString& search, const CString& file);
+	static bool ReadFile(const CString& FileName, CStringArray& FileBuffer, CString* ErrorString = 0);
+	static bool WriteFile(const CString& FileName, const CStringArray& FileBuffer, CString* ErrorString = 0);
 
-	static CStringList IgnoreFiles;
+	static CStringList RestoreFiles;
+	static CStringSet ExplicitCopy;
+	static CArray<MSData> FileData;
 
-	CArray<MSResourceData> ResourceData;
+	static bool bNextSectionOnly;
+	static bool Analyze;
+
+	CMapStringToString ResourceDataStr, ResourceDataXml;
 	CArray<MSData> Data;
 
 	CString ScriptDir;
 	CString ScriptDirTitle;
 	CString ReadmeLoc;
 	CString ResDLLFileName;
+	CString BackupDir;
 	bool Activated;
 	bool bModifiesRestart;
-
-	// helper functions, probably should be moved
-	static int ToInt(CString String);
-	static double ToDouble(CString String);
+	bool bModifiesFLIni;
+	bool bModifiesResources;
 
 private:
-	int BaseCount;
 	bool bFoundBak;
 
 public:
-	int CheckForConflicks(CModScript* ModScript);
-	bool FindModFiles(void);
+	int CheckForConflicts(CModScript* ModScript);
+	bool FindModFiles(bool Root = false);
 	void CheckForSkips(bool Reset = false);
-	CString StripComments(CString &line, bool makeNew = false);
-	void StripComments(CStringArray &array);
 	bool ParseResources(CString &line, StringResourceDll &ResDLL, CString &errorMsg);
+	int ParseOptions(int line, CStringArray& FileBuffer, CString& errorMsg);
 	static int ReverseFind(CString str, CString searchStr, int iStart = -1);
 	static CString ConvertSlashes(CString data);
-	static CMapStringToString* MakeMapFromStringArray(CStringArray& array, int iStart = 0);
-	static bool GetValue(const CString &key, CString &value, const CStringArray& buffer, const int iStart = 0);
-	static void SetValue(const CString &key, const CString &value, CStringArray& buffer, const int iStart = 0, bool bAppending = false);
+	static int SplitKeyValue(CStringArray& array);
+	static void CreateKeys(CStringArray& buffer, CMapStringToPtr& keys, int iStart, int iStop);
+	//static bool GetValue(const CString& key, CString &value, const CStringArray& buffer, const CStringArray& keys, int iStart, int iStop);
+	static void SetValue(const CString& key, const CString &value, CStringArray& buffer, CMapStringToPtr& keys, int iStart, int& iStop);
+	static void SetValue(const CString& key, const CString &value, CStringArray& buffer, int iStart, int& iStop);
+
 
 private:
 	bool AddFileToModify(MSData &data, CString fileToModify);
+	CString GetBackupName(const MSData& data);
 };

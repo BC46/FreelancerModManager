@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -17,17 +17,16 @@
 
 #pragma once
 
-#define MAX_NUM_SUBTAGS 3000
-
-typedef struct XMLTag
+struct XMLTag
 {
 	CString TagName;
 	CStringArray TagData;
-	XMLTag *SubTag[MAX_NUM_SUBTAGS];
-	int numSubTags;
+	CPtrArray SubTag;
 	int curTagNum;
 	bool Found;
-} XMLTag;
+	CString FileName;
+	UINT LineNumber;
+};
 
 class CXMLParser
 {
@@ -42,15 +41,17 @@ public:
 	bool GoDown(void);
 	CString GetTagDataString(void);
 	CStringArray* GetTagDataArray(void);
+	CString GetFileName() const;
+	UINT GetLineNumber() const;
 
 private:
 	XMLTag* CreateTag(void);
 	bool ReadTag(CStringArray& Contents);
 	void DeleteSubTags(XMLTag *CurTag);
 
-	XMLTag *Tag[20];
-	int numTags;
+	CPtrArray Tag;
 	int curTagNum;
+	XMLTag* FoundTag;
 
 	int CurLine;
 	CString CurFile;

@@ -1,7 +1,7 @@
 // ModOptionsDlg.cpp : implementation file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -20,7 +20,8 @@
 #include "stdafx.h"
 #include "FLModManager.h"
 #include "ModOptionsDlg.h"
-#include ".\modoptionsdlg.h"
+#define ANOTHER_TIMER_FILE
+#include "MultiTimer.h"
 
 
 // CModOptionsDlg dialog
@@ -39,7 +40,6 @@ CModOptionsDlg::~CModOptionsDlg()
 void CModOptionsDlg::DoDataExchange(CDataExchange* pDX)
 {
 	CDialog::DoDataExchange(pDX);
-	//DDX_Control(pDX, IDC_TREE1, OptionTree);
 }
 
 
@@ -51,12 +51,18 @@ END_MESSAGE_MAP()
 
 void CModOptionsDlg::OnOK()
 {
-	for(int i=0;i<ComboBox.GetCount();i++)
+	for (int i=0;i<ComboBox.GetCount();i++)
 	{
 		CComboBox *aComboBox = (CComboBox*)ComboBox[i];
-		ModScript->ModOption[i].selectedItem = (int)aComboBox->GetItemData(aComboBox->GetCurSel());
+		if (aComboBox)
+			ModScript->ModOption[i].selectedItem = (int)aComboBox->GetItemData(aComboBox->GetCurSel());
 	}
-
+	for (int i=0;i<CheckBox.GetCount();i++)
+	{
+		COptionTreeItemCheckBox *aCheckBox = (COptionTreeItemCheckBox*)CheckBox[i];
+		if (aCheckBox)
+			ModScript->ModOption[i].selectedItem = aCheckBox->GetCheck();
+	}
 
 	CDialog::OnOK();
 }
@@ -69,12 +75,8 @@ BOOL CModOptionsDlg::OnInitDialog()
     CRect rcClient;
     DWORD dwStyle, dwOptions;
     
-    // Get the clients rectangle
+	// Get the client's rectangle
 	GetDlgItem(IDC_OPTIONTREELOC)->GetClientRect(&rcClient);
-    //rcClient.left = 7;
-	//rcClient.top = 7;
-	//rcClient.right = 280;
-	//rcClient.bottom = 158;
     
     // Setup the window style
     dwStyle = WS_CHILD | WS_VISIBLE;
@@ -89,94 +91,68 @@ BOOL CModOptionsDlg::OnInitDialog()
         return FALSE;
     }
 
-
-	COptionTreeItem *otiRoot = NULL;
-	COptionTreeItemComboBox *otiCombo = NULL;
+	COptionTreeItem *otiRoot;
+	COptionTreeItemComboBox *otiCombo;
+	COptionTreeItemCheckBox *otiCheck;
+	COptionTreeItemStatic *otiStatic;
 
 	otiRoot = OptionTree.InsertItem(new COptionTreeItem());
-	otiRoot->SetLabelText(_T("Mod Options"));
-	//otiRoot->SetInfoText(_T("These are examples of combo box items."));
+	otiRoot->SetLabelText("Mod Options");
 	otiRoot->Expand();
 
-	for(int i=0;i<ModScript->ModOption.GetCount();i++)
+	for (int i=0;i<ModScript->ModOption.GetCount();i++)
 	{
-		otiCombo = (COptionTreeItemComboBox*)OptionTree.InsertItem(new COptionTreeItemComboBox(), otiRoot);
-		otiCombo->SetLabelText(ModScript->ModOption[i].Name);
-		//otiCombo->SetInfoText("test");
-
-		if(otiCombo->CreateComboItem(NULL) == TRUE)
+		if (ModScript->ModOption[i].Id < 0)
 		{
-			for(int j=0;j<ModScript->ModOption[i].Item.GetCount();j++)
+			if (!ModScript->ModOption[i].Name.IsEmpty() && ModScript->ModOption[i].Item[0].Name.IsEmpty())
 			{
-				int id = otiCombo->AddString(ModScript->ModOption[i].Item[j].Name);
-				if(id >= 0)
-					otiCombo->SetItemData(id,ModScript->ModOption[i].Item[j].Id);
+				otiRoot = OptionTree.InsertItem(new COptionTreeItem());
+				otiRoot->SetLabelText(ModScript->ModOption[i].Name);
+				otiRoot->Expand();
 			}
-			otiCombo->SetCurSel(0);
+			else
+			{
+				otiStatic = (COptionTreeItemStatic*)OptionTree.InsertItem(new COptionTreeItemStatic(), otiRoot);
+				otiStatic->SetLabelText(ModScript->ModOption[i].Name);
+				otiStatic->SetStaticText(ModScript->ModOption[i].Item[0].Name);
+			}
+			CheckBox.Add(NULL);
+			ComboBox.Add(NULL);
+		}
+		else if (ModScript->ModOption[i].Item.GetCount() == 2 &&
+			ModScript->ModOption[i].Item[0].Name.IsEmpty() && ModScript->ModOption[i].Item[1].Name.IsEmpty())
+		{
+			otiCheck = (COptionTreeItemCheckBox*)OptionTree.InsertItem(new COptionTreeItemCheckBox(), otiRoot);
+			otiCheck->SetLabelText(ModScript->ModOption[i].Name);
+			otiCheck->CreateCheckBoxItem(ModScript->ModOption[i].Item[0].Id, OT_CHECKBOX_SHOWCHECK);
+			CheckBox.Add(otiCheck);
+			ComboBox.Add(NULL);
+		}
+		else
+		{
+			otiCombo = (COptionTreeItemComboBox*)OptionTree.InsertItem(new COptionTreeItemComboBox(), otiRoot);
+			otiCombo->SetLabelText(ModScript->ModOption[i].Name);
 
-			ComboBox.Add((void*)otiCombo);
+			if (otiCombo->CreateComboItem())
+			{
+				for (int j=0;j<ModScript->ModOption[i].Item.GetCount();j++)
+				{
+					int id = otiCombo->AddString(ModScript->ModOption[i].Item[j].Name);
+					if (id >= 0)
+						otiCombo->SetItemData(id,ModScript->ModOption[i].Item[j].Id);
+				}
+				otiCombo->SetCurSel(0);
+
+			}
+			else
+				otiCombo = NULL;
+
+			ComboBox.Add(otiCombo);
+			CheckBox.Add(NULL);
 		}
 	}
 
 	OptionTree.SetColumn(350);
-
-/*
-	DWORD dwStyle;
-	CRect rc;
-
-	// PTS_NOTIFY - CPropTree will send notification messages to the parent window
-	dwStyle = WS_CHILD|WS_VISIBLE|PTS_NOTIFY;
-
-	// Init the control's size to cover the entire client area
-	GetClientRect(rc);
-
-	// Create CPropTree control
-	PropTree.Create(dwStyle, rc, this, IDC_TREE1);
-*/
-/*
-	CPropTreeItem* pRoot;
-
-	pRoot = PropTree.InsertItem(new CPropTreeItem());
-	pRoot->SetLabelText("Properties");
-	pRoot->SetInfoText("This is a root level item");
-	pRoot->Expand(); // have this item expanded by default
-
-
-	CPropTreeItemCombo* pCombo;
-
-	pCombo = (CPropTreeItemCombo*)PropTree.InsertItem(new CPropTreeItemCombo(), pRoot);
-	pCombo->SetLabelText("Combo Item");
-	pCombo->SetInfoText("This is a TRUE/FALSE dropdown combo list");
-	pCombo->CreateComboBoxBool();	// create the ComboBox control and auto fill with TRUE/FALSE values
-	pCombo->SetItemValue(TRUE);		// set the combo box to default as TRUE
-*/
-/*
-	CComboBox *ComboBox = NULL;
-	for(int i=0;i<5;i++)
-	{
-		if(i<ModScript->ModOption.GetCount())
-		{
-			GetDlgItem(IDC_MOC1+i)->ShowWindow(TRUE);
-			GetDlgItem(IDC_MOT1+i)->ShowWindow(TRUE);
-
-			SetDlgItemText(IDC_MOT1+i,ModScript->ModOption[i].Name);
-
-			ComboBox = (CComboBox*)GetDlgItem(IDC_MOC1+i);
-			for(int j=0;j<ModScript->ModOption[i].Item.GetCount();j++)
-			{
-				int id = ComboBox->AddString(ModScript->ModOption[i].Item[j].Name);
-				if(id >= 0)
-					ComboBox->SetItemData(id,ModScript->ModOption[i].Item[j].Id);
-			}
-			ComboBox->SetCurSel(0);
-		}
-		else
-		{
-			GetDlgItem(IDC_MOC1+i)->ShowWindow(FALSE);
-			GetDlgItem(IDC_MOT1+i)->ShowWindow(FALSE);
-		}
-	}
-*/
 
 	return TRUE;  // return TRUE unless you set the focus to a control
 	// EXCEPTION: OCX Property Pages should return FALSE

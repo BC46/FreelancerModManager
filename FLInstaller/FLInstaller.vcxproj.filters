@@ -2,28 +2,34 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
-      <UniqueIdentifier>{b8251e21-d26c-4659-90f9-fe23f819b255}</UniqueIdentifier>
+      <UniqueIdentifier>{ffe756f6-dff2-472f-9c7b-800145e4df3c}</UniqueIdentifier>
       <Extensions>cpp;c;cxx;def;odl;idl;hpj;bat;asm</Extensions>
     </Filter>
     <Filter Include="Header Files">
-      <UniqueIdentifier>{45f05bed-3bd7-44c1-a988-380ebd5c4bb4}</UniqueIdentifier>
+      <UniqueIdentifier>{6c4bab7f-6432-4a42-b6fe-de43b4e3b58a}</UniqueIdentifier>
       <Extensions>h;hpp;hxx;hm;inl;inc</Extensions>
     </Filter>
     <Filter Include="Resource Files">
-      <UniqueIdentifier>{6e510fb7-b33b-4a93-9496-1bcef792b07a}</UniqueIdentifier>
+      <UniqueIdentifier>{98ca7b9a-5d74-49dc-a951-7bb7dfe26e18}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;jpg;jpeg;jpe;manifest</Extensions>
     </Filter>
     <Filter Include="ResizableLib">
-      <UniqueIdentifier>{97008f4e-2c27-46a2-9c4b-1c72e7bf0c5c}</UniqueIdentifier>
+      <UniqueIdentifier>{05db17a2-584c-45c9-bb3c-438030725981}</UniqueIdentifier>
     </Filter>
     <Filter Include="XCrashReport">
-      <UniqueIdentifier>{191ca1f3-f0e4-4f64-9d4b-d5ed57e0a896}</UniqueIdentifier>
+      <UniqueIdentifier>{c90db77e-e7d2-4d4b-97b6-3d17b9f37832}</UniqueIdentifier>
     </Filter>
     <Filter Include="COptionTree">
-      <UniqueIdentifier>{e18254af-272f-4cf6-a902-c990bb34ea51}</UniqueIdentifier>
+      <UniqueIdentifier>{57b6f836-81b4-4b02-89d7-a95d69c651af}</UniqueIdentifier>
     </Filter>
     <Filter Include="7z_C">
-      <UniqueIdentifier>{e832cbcf-7d04-4781-92d8-3a8f9544a2fa}</UniqueIdentifier>
+      <UniqueIdentifier>{3145a610-fa69-4b32-8063-135ac70e2e1b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="7z_C\Header Files">
+      <UniqueIdentifier>{da6c9b13-efca-469d-9951-10377713b3f6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="7z_C\Source Files">
+      <UniqueIdentifier>{c81c03d0-a5ac-41a3-aa3f-599a520ed59c}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -75,9 +81,6 @@
     <ClCompile Include="ProgressDlg.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="readahead.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="ResDll.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -88,6 +91,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="stdafx.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="StringSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="XMLParser.cpp">
@@ -211,37 +217,67 @@
       <Filter>COptionTree</Filter>
     </ClCompile>
     <ClCompile Include="7z_C\7zAlloc.c">
-      <Filter>7z_C</Filter>
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zBuffer.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\7zBuf.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\7zBuf2.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
     <ClCompile Include="7z_C\7zCrc.c">
-      <Filter>7z_C</Filter>
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zDecode.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\7zCrcOpt.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zExtract.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\7zDec.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zHeader.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\7zFile.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
     <ClCompile Include="7z_C\7zIn.c">
-      <Filter>7z_C</Filter>
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zItem.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\7zStream.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\7zMethodID.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\Bcj2.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\Branch\BranchX86.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\Bra.c">
+      <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="7z_C\Lzma_c\LzmaDecode.c">
-      <Filter>7z_C</Filter>
+    <ClCompile Include="7z_C\Bra86.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\CpuArch.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Lzma2Dec.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\LzmaDec.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7Dec.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="7z_C\Ppmd7Enc.c">
+      <Filter>7z_C\Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="winmdi.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="afxctrlcontainer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="afxglobals.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -296,9 +332,6 @@
     <ClInclude Include="ProgressDlg.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="readahead.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="resdll.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -312,6 +345,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="stdafx.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="StringSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="XMLParser.h">
@@ -443,41 +479,44 @@
     <ClInclude Include="..\COptionTree\OptionTreeSpinnerEdit.h">
       <Filter>COptionTree</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zAlloc.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\7z.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zBuffer.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\7zAlloc.h">
+      <Filter>7z_C\Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="7z_C\7zBuf.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
     <ClInclude Include="7z_C\7zCrc.h">
-      <Filter>7z_C</Filter>
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zDecode.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\7zFile.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zExtract.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Bcj2.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zHeader.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Bra.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zIn.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\CpuArch.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zItem.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Lzma2Dec.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zMethodID.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\LzmaDec.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\7zTypes.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Ppmd.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\Branch\BranchX86.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Ppmd7.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="7z_C\Lzma_c\LzmaDecode.h">
-      <Filter>7z_C</Filter>
+    <ClInclude Include="7z_C\Types.h">
+      <Filter>7z_C\Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

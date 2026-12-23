@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -20,133 +20,103 @@
 #include "FLModManager.h"
 #include "FLModManagerDlg.h"
 
-CString Error2 = "Parsing error on line ";
+extern CString Error;
 
-#define LOGERROR(x) Error2.FormatMessage("Parsing error on line %1!d!: ",i+1); error=true; return theDlg->Log(Error2 + x + " (in '" + CurFile.Mid(theApp.AppDir.GetLength()+1) + "')");
+#define LOGERROR(x) \
+	do {\
+		error=true;\
+		return theDlg->Logf(Error + "%s:%d: %s", CurFile, i+1, x);\
+	} while (0)
 
 CXMLParser::CXMLParser(void)
 {
 	error = false;
+	FoundTag = NULL;
 }
 
 CXMLParser::~CXMLParser(void)
 {
-	for(int i=0;i<numTags;i++)
+	for (int i=0;i<Tag.GetCount();i++)
 	{
-		DeleteSubTags(Tag[i]);
-		delete Tag[i];
+		DeleteSubTags((XMLTag*)Tag[i]);
+		delete (XMLTag*)Tag[i];
 	}
 }
 
 void CXMLParser::DeleteSubTags(XMLTag *CurTag)
 {
-	for(int i=0;i<CurTag->numSubTags;i++)
+	for (int i=0;i<CurTag->SubTag.GetCount();i++)
 	{
-		DeleteSubTags(CurTag->SubTag[i]);
-		delete CurTag->SubTag[i];
+		DeleteSubTags((XMLTag*)CurTag->SubTag[i]);
+		delete (XMLTag*)CurTag->SubTag[i];
 	}
 }
 
 bool CXMLParser::Load(CString FileName)
 {
-	CStdioFile myFile;
-	CFileException fileException;
 	CStringArray Contents;
 	CString buffer;
 	error = false;
 
 	CurLine = 0;
 	Depth = 0;
-	numTags = 0;
 	OnSupportFiles = false;
-	for(int i=0;i<20;i++)
-		Tag[i] = NULL;
+	Tag.RemoveAll();
 
-	if(FileName.GetLength() <= 0)
+	if (FileName.IsEmpty())
 	{
-		theDlg->Log("Invalid filename");
-		return false;
+		return theDlg->Log("Invalid filename.");
 	}
 
-	if ( !myFile.Open( FileName,CFile::modeRead | CFile::shareDenyNone, &fileException ) )
+	if (!CModScript::ReadFile(FileName,Contents,&buffer))
 	{
-		char buf[300];
-		sprintf(buf, "Can't open file %s, error = %u\n", FileName, fileException.m_cause );
-		theDlg->Log(buf,true);
-		return false;
+		return theDlg->Log(buffer);
 	}
 	CurFile = FileName;
 
-	while(myFile.ReadString(buffer))
-	{
-		buffer.Trim();
-		Contents.Add(buffer);
-	}
-	myFile.Close();
-
-	if(!TrimComments(Contents))
+	if (!TrimComments(Contents))
 		return false;
 	
-	while(ReadTag(Contents) == true);
-	if(error)
+	while (ReadTag(Contents))
+		;// do nothing
+	if (error)
 		return false;
-	Contents.RemoveAll();
 
-
-	OnSupportFiles = true;
-	Depth = 0;
-	curTagNum = 0;
-	CurLine = 0;
+	CStringArray XmlNames;
 	CFileFind finder;
-	BOOL bWorking = finder.FindFile("*.*");
+	BOOL bWorking = finder.FindFile("*.xml");
 	while (bWorking)
 	{
 		bWorking = finder.FindNextFile();
-
-		// skip . and .. files; otherwise, we'd
-		// recur infinitely!
-		if (finder.IsDots())
+		
+		if (finder.IsDirectory() || finder.IsHidden() ||
+			finder.GetFileName().CompareNoCase(FileName) == 0 ||
+			finder.GetFileName().CompareNoCase("update.xml") == 0)
 			continue;
 
-		// if it's a directory, skip it too
-		if (finder.IsDirectory())
-			continue;
-
-		if(finder.GetFileName().Right(4).CompareNoCase(".xml") == 0 && finder.GetFilePath().CompareNoCase(FileName) != 0)
-		{
-			if (!myFile.Open( finder.GetFilePath(),CFile::modeRead | CFile::shareDenyNone, &fileException ) )
-			{
-				char buf[300];
-				sprintf(buf, "Can't open file %s, error = %u\n", finder.GetFilePath(), fileException.m_cause );
-				theDlg->Log(buf,true);
-				return false;
-			}
-			
-			//skip update.xml
-			if(finder.GetFileName().CompareNoCase("update.xml") == 0)
-				continue;
-
-			CurFile = finder.GetFilePath();
-
-			while(myFile.ReadString(buffer))
-			{
-				buffer.Trim();
-				Contents.Add(buffer);
-			}
-			myFile.Close();
-
-			if(!TrimComments(Contents))
-				return false;
-
-			while(ReadTag(Contents) == true);
-			Contents.RemoveAll();
-
-			Depth = 0;
-			curTagNum = 0;
-			CurLine = 0;
-		}
+		XmlNames.Add(finder.GetFileName());
 	}
 	finder.Close();
+	SortStringArray(XmlNames);
+
+	OnSupportFiles = true;
+	for (int i = 0; i < XmlNames.GetCount(); i++)
+	{
+		if (!CModScript::ReadFile(XmlNames[i],Contents,&buffer))
+		{
+			return theDlg->Log(buffer);
+		}
+		
+		CurFile = XmlNames[i];
+
+		if (!TrimComments(Contents))
+			return false;
+
+		Depth = 0;
+		CurLine = 0;
+		while (ReadTag(Contents))
+			;//do nothing
+	}
 
 	return true;
 }
@@ -154,147 +124,139 @@ bool CXMLParser::Load(CString FileName)
 bool CXMLParser::ReadTag(CStringArray& Contents)
 {
 	XMLTag *CurTag = NULL;
-	int EndLoc = -1;
+	int EndLoc, EndLoc2;
 	bool ReadingData = false;
 	bool skipTags = false;
 	bool insideCDATA = false;
+	CString closeTag;
 
-	for(int i=CurLine;i<Contents.GetCount();i++)
+	for (int i=CurLine;i<Contents.GetCount();i++)
 	{
-		if(Contents[i].Compare("<null/>") == 0)
+		if (Contents[i] == "<null/>")
 			continue;
 
-		if(CurTag && (CurTag->TagName.CompareNoCase("stringdata") == 0 || CurTag->TagName.CompareNoCase("xmldata") == 0))
+		if (skipTags)
 		{
-			if(Contents[i].CompareNoCase("</" + CurTag->TagName + ">") == 0)
-				skipTags = false;
-			else
-				skipTags = true;
-		}
-		if(Contents[i].CompareNoCase("<![CDATA[") == 0)
-			insideCDATA = true;
-		else if(insideCDATA && Contents[i].CompareNoCase("]]>") == 0)
-			insideCDATA = false;
-
-		if(!insideCDATA && !skipTags && Contents[i].Left(2) == "</")
-		{
-			EndLoc = Contents[i].Find(">");
-			if(EndLoc > 0)
+			if (Contents[i] == closeTag)
 			{
-				if(!CurTag)
-				{
-					LOGERROR("</" + Contents[i].Mid(2,EndLoc-2) + "> found, but no <" + Contents[i].Mid(2,EndLoc-2) + "> found before it!");
-				}
-				else if(CurTag->TagName.CompareNoCase(Contents[i].Mid(2,EndLoc-2)) == 0)
-				{
-					ReadingData = false;
-					CurTag = NULL;
-					CurLine = i+1;
-					return true;
-				}
-				else
-				{
-					CString tagName = Contents[i].Mid(2,EndLoc-2);
-					LOGERROR("found a </" + tagName + "> with no preceding <" + tagName + ">, while inside the " + CurTag->TagName + " element");
-				}
-			}
-		}
-		else if(!insideCDATA && !skipTags && Contents[i].Left(1) == "<")
-		{
-			if(ReadingData)
-			{
-				Depth++;
-				CurLine = i;
-				if(ReadTag(Contents))
-				{
-					i = CurLine-1;
-					Depth--;
-					continue;
-				}
-				else
-					return false;
-			}
-
-			CurTag = CreateTag();
-			int EndLoc2 = 0;
-			EndLoc = 0;
-			bool First = true;
-
-			while(true)
-			{
-				EndLoc = Contents[i].Find(" ",EndLoc);
-				if(EndLoc > 0)
-				{
-					if(First)
-					{
-						CurTag->TagName = Contents[i].Mid(1,EndLoc-1);
-						if(CurTag->TagName.GetLength() <= 0)
-						{
-							LOGERROR("unable to find tag name");
-						}
-						First = false;
-					}
-					EndLoc2 = Contents[i].Find("=\"",EndLoc);
-					if(EndLoc2 > 0)
-					{
-						CurTag->SubTag[CurTag->numSubTags] = new XMLTag;
-						CurTag->SubTag[CurTag->numSubTags]->numSubTags = 0;
-						CurTag->SubTag[CurTag->numSubTags]->curTagNum = 0;
-						CurTag->SubTag[CurTag->numSubTags]->Found = false;
-						CurTag->SubTag[CurTag->numSubTags]->TagName = Contents[i].Mid(EndLoc+1,EndLoc2-(EndLoc+1));
-						if(CurTag->SubTag[CurTag->numSubTags]->TagName.GetLength() <= 0)
-						{
-							LOGERROR("unable to find subtag name");
-						}
-					}
-					else
-						break;
-
-					EndLoc2 += 2;
-					EndLoc = Contents[i].Find("\"",EndLoc2);
-					if(EndLoc > 0)
-					{
-						CurTag->SubTag[CurTag->numSubTags]->TagData.Add(Contents[i].Mid(EndLoc2,EndLoc-EndLoc2));
-					}
-					else
-					{
-						LOGERROR("unable to find quotation mark");
-					}
-					CurTag->numSubTags++;
-				}
-				else
-					break;
-			}
-			if(CurTag->numSubTags == 0)
-			{
-				EndLoc = Contents[i].Find(">");
-				if(EndLoc > 0)
-				{
-					CurTag->TagName = Contents[i].Mid(1,EndLoc-1).Trim();
-					if(CurTag->TagName.GetLength() <= 0)
-					{
-						LOGERROR("unable to find tag name");
-					}
-				}
-				else
-				{
-					LOGERROR("unable to find '>'");
-				}
-			}
-
-			if(Contents[i].Find("/>") > 0)
-			{
-				CurTag = NULL;
 				CurLine = i+1;
 				return true;
 			}
-			else
-				ReadingData = true;
 		}
-		else if(ReadingData)
+		if (insideCDATA)
 		{
-			Contents[i].Trim();
-			CurTag->TagData.Add(Contents[i]);
+			if (Contents[i] == "]]>")
+			{
+				insideCDATA = false;
+				continue;
+			}
+		}
+		else if (Contents[i] == "<![CDATA[")
+		{
+			insideCDATA = true;
+			continue;
+		}
+
+		if (!insideCDATA && !skipTags && Contents[i].Left(2) == "</")
+		{
+			EndLoc = Contents[i].Find('>');
+			if (EndLoc > 0)
+			{
+				CString tagName = Contents[i].Mid(2,EndLoc-2).MakeLower();
+				if (!CurTag || CurTag->TagName != tagName)
+				{
+					LOGERROR("</" + tagName + "> found, but no <" + tagName + "> found before it!");
+				}
+				CurLine = i+1;
+				return true;
+			}
+		}
+		else if (!insideCDATA && !skipTags && Contents[i][0] == '<')
+		{
+			if (ReadingData)
+			{
+				Depth++;
+				CurLine = i;
+				if (!ReadTag(Contents))
+					return false;
+				i = CurLine-1;
+				Depth--;
+				continue;
+			}
+
+			CurTag = CreateTag();
+			CurTag->FileName = CurFile;
+			CurTag->LineNumber = i+1;
+			EndLoc = Contents[i].FindOneOf("\t />");
+			if (EndLoc <= 1)
+				LOGERROR("unable to find tag name");
+			CurTag->TagName = Contents[i].Mid(1,EndLoc-1).MakeLower();
+			closeTag = "</" + CurTag->TagName + ">";
+
+			if (CurTag->TagName == "stringdata" || CurTag->TagName == "xmldata")
+			{
+				skipTags = true;
+			}
+
+			while (true)
+			{
+				EndLoc2 = Contents[i].Find("=\"",EndLoc);
+				if (EndLoc2 < 0)
+					break;
+				
+				XMLTag* attr = new XMLTag;
+				CurTag->SubTag.Add(attr);
+				attr->curTagNum = 0;
+				attr->Found = false;
+				attr->TagName = Contents[i].Mid(EndLoc+1,EndLoc2-(EndLoc+1));
+				if (attr->TagName.TrimLeft().IsEmpty())
+					LOGERROR("unable to find subtag name");
+				attr->TagName.MakeLower();
+				if (attr->TagName == "numtimes")
+					attr->TagName = "numTimes";
+				else if (attr->TagName == "ignoreerrors")
+					attr->TagName = "ignoreErrors";
+				else if (attr->TagName == "newfile")
+					attr->TagName = "newFile";
+
+				EndLoc2 += 2;
+				EndLoc = Contents[i].Find('"',EndLoc2);
+				if (EndLoc < 0)
+					LOGERROR("unable to find quotation mark.");
+
+				attr->TagData.Add(Contents[i].Mid(EndLoc2,EndLoc-EndLoc2));
+
+				int SpcLoc = Contents[i].Find(' ',EndLoc+1);
+				int TabLoc = Contents[i].Find('\t',EndLoc+1);
+				if (TabLoc >= 0 && TabLoc < SpcLoc)
+					SpcLoc = TabLoc;
+				if (SpcLoc < 0)
+					break;
+				EndLoc = SpcLoc;
+			}
+
+			if (Contents[i].Find("/>") > 0)
+			{
+				CurLine = i+1;
+				return true;
+			}
+			if (Contents[i].Right(closeTag.GetLength()).MakeLower() == closeTag)
+			{
+				EndLoc = Contents[i].Find('>', EndLoc) + 1;
+				if (EndLoc == Contents[i].GetLength())
+					LOGERROR("tag is not closed.");
+				CurTag->TagData.Add(Contents[i].Mid(EndLoc, Contents[i].GetLength()-EndLoc - closeTag.GetLength()).Trim());
+				CurLine = i+1;
+				return true;
+			}
+			ReadingData = true;
+		}
+		else if (ReadingData)
+		{
+			CString data = Contents[i];
+			if (skipTags && data[data.GetLength()-1] != '>' && Contents[i+1][0] != '<')
+				data += ' ';
+			CurTag->TagData.Add(data);
 		}
 	}
 
@@ -303,74 +265,59 @@ bool CXMLParser::ReadTag(CStringArray& Contents)
 
 bool CXMLParser::FindTag(CString TagName, bool GoDown)
 {
-	XMLTag *CurTag = NULL;
-	XMLTag *LastTag = NULL;
+	XMLTag *CurTag;
 
-	for(int i=0;i<(Depth);i++)
+	if (Tag.IsEmpty())
 	{
-		if(i==0)
-		{
-			CurTag = Tag[curTagNum];
-		}
-		else
-		{
-			LastTag = CurTag;
-			CurTag = LastTag->SubTag[LastTag->curTagNum];
-		}
+		FoundTag = NULL;
+		return false;
 	}
-	if(GoDown)
-		Depth++;
-	if(CurTag == NULL)
+
+	if (Depth == 0)
 	{
-		for(i=0;i<numTags;i++)
+		for (int i=0;i<Tag.GetCount();i++)
 		{
-			if(!Tag[i]->Found && Tag[i]->TagName.CompareNoCase(TagName) == 0)
+			FoundTag = (XMLTag*)Tag[i];
+			if (!FoundTag->Found && FoundTag->TagName == TagName)
 			{
 				curTagNum = i;
-				Tag[i]->Found = true;
+				FoundTag->Found = true;
+				if (GoDown)
+					Depth++;
 				return true;
 			}
 		}
 	}
 	else
 	{
-		for(i=0;i<CurTag->numSubTags;i++)
+		CurTag = (XMLTag*)Tag[curTagNum];
+		for (int i=1;i<Depth;i++)
 		{
-			if(!CurTag->SubTag[i]->Found && CurTag->SubTag[i]->TagName.CompareNoCase(TagName) == 0)
+			CurTag = (XMLTag*)CurTag->SubTag[CurTag->curTagNum];
+		}
+		for (int i=0;i<CurTag->SubTag.GetCount();i++)
+		{
+			FoundTag = (XMLTag*)CurTag->SubTag[i];
+			if (!FoundTag->Found && FoundTag->TagName == TagName)
 			{
 				CurTag->curTagNum = i;
-				CurTag->SubTag[i]->Found = true;
+				FoundTag->Found = true;
+				if (GoDown)
+					Depth++;
 				return true;
 			}
 		}
 	}
-	if(GoDown)
-		Depth--;
+	FoundTag = NULL;
 	return false;
 }
 
 CString CXMLParser::GetTagDataString(void)
 {
-	XMLTag *CurTag = NULL;
-	XMLTag *LastTag = NULL;
-	CStringArray *DataArray = new CStringArray();
+	CStringArray *DataArray = GetTagDataArray();
 	CString Data;
 
-	for(int i=0;i<(Depth+1);i++)
-	{
-		if(i==0)
-		{
-			CurTag = Tag[curTagNum];
-		}
-		else
-		{
-			LastTag = CurTag;
-			CurTag = LastTag->SubTag[LastTag->curTagNum];
-		}
-	}
-	DataArray->Copy(CurTag->TagData);
-
-	for(i=0;i<DataArray->GetCount();i++)
+	for (int i=0;i<DataArray->GetCount();i++)
 		Data += DataArray->GetAt(i);
 
 	delete DataArray;
@@ -379,25 +326,27 @@ CString CXMLParser::GetTagDataString(void)
 
 CStringArray* CXMLParser::GetTagDataArray(void)
 {
-	XMLTag *CurTag = NULL;
-	XMLTag *LastTag = NULL;
+	XMLTag *CurTag;
 	CStringArray *DataArray = new CStringArray();
 
-	for(int i=0;i<(Depth+1);i++)
+	CurTag = (XMLTag*)Tag[curTagNum];
+	for (int i=1;i<(Depth+1);i++)
 	{
-		if(i==0)
-		{
-			CurTag = Tag[curTagNum];
-		}
-		else
-		{
-			LastTag = CurTag;
-			CurTag = LastTag->SubTag[LastTag->curTagNum];
-		}
+		CurTag = (XMLTag*)CurTag->SubTag[CurTag->curTagNum];
 	}
 	DataArray->Copy(CurTag->TagData);
 
 	return DataArray;
+}
+
+CString CXMLParser::GetFileName() const
+{
+	return (FoundTag == NULL) ? "" : FoundTag->FileName;
+}
+
+UINT CXMLParser::GetLineNumber() const
+{
+	return (FoundTag == NULL) ? 0 : FoundTag->LineNumber;
 }
 
 bool CXMLParser::GoUp(void)
@@ -414,94 +363,84 @@ bool CXMLParser::GoDown(void)
 
 XMLTag* CXMLParser::CreateTag(void)
 {
-	XMLTag *CurTag = NULL;
-	XMLTag *LastTag = NULL;
+	XMLTag *CurTag;
 
-	if(OnSupportFiles && Depth == 0)
+	if (OnSupportFiles && Depth == 0)
 	{
-		return Tag[0];
+		return (XMLTag*)Tag[0];
 	}
 
-	for(int i=0;i<(Depth+1);i++)
+	if (Depth == 0)
 	{
-		if(i==0)
+		CurTag = new XMLTag;
+		Tag.Add(CurTag);
+	}
+	else
+	{
+		CurTag = (XMLTag*)Tag[Tag.GetUpperBound()];
+		for (int i=1;i<(Depth+1);i++)
 		{
-			if(i==Depth && Tag[numTags] == NULL)
+			if (i==Depth)
 			{
-				Tag[numTags] = new XMLTag;
-				numTags++;
+				CurTag->SubTag.Add(new XMLTag);
 			}
-			CurTag = Tag[numTags-1];
-		}
-		else
-		{
-			LastTag = CurTag;
-			if(i==Depth)
-			{
-				if(LastTag->SubTag[CurTag->numSubTags] == NULL)
-				{
-					LastTag->SubTag[LastTag->numSubTags] = new XMLTag;
-					CurTag = LastTag->SubTag[LastTag->numSubTags];
-					LastTag->numSubTags++;
-				}
-			}
-			CurTag = LastTag->SubTag[LastTag->numSubTags-1];
+			CurTag = (XMLTag*)CurTag->SubTag[CurTag->SubTag.GetUpperBound()];
 		}
 	}
 
-	if(Depth == 0)
-	{
-	}
-
-	CurTag->numSubTags = 0;
 	CurTag->curTagNum = 0;
 	CurTag->Found = false;
-	for(i=0;i<MAX_NUM_SUBTAGS;i++)
-		CurTag->SubTag[i] = NULL;
 
 	return CurTag;
 }
 
 bool CXMLParser::TrimComments(CStringArray& Contents)
 {
-	int i=0;
+	int i = 0;
 	int CommentLoc = -1;
 	int StartLoc = -1;
 	int EndCommentLoc = -1;
 	int CurLoc = 0;
 	bool insideCDATA = false;
-	while(i<Contents.GetCount())
+	while (i < Contents.GetCount())
 	{
-		if(Contents[i].CompareNoCase("<![CDATA[") == 0)
-			insideCDATA = true;
-		else if(insideCDATA && Contents[i].CompareNoCase("]]>") == 0)
-			insideCDATA = false;
-
-		if(!insideCDATA && StartLoc >= 0)
+		if (StartLoc >= 0)
 		{
 			EndCommentLoc = Contents[i].Find("-->", CurLoc);
-			if(EndCommentLoc >= 0)
+			if (EndCommentLoc >= 0)
 			{
-				Contents[StartLoc] = Contents[StartLoc].Left(CommentLoc) + Contents[i].Mid(EndCommentLoc+3);
-				if(i-StartLoc > 1)
+				if (StartLoc == i)
 				{
-					for(int j=StartLoc+1;j<i+1;j++)
-						Contents.SetAt(j,"<null/>");
-					//Contents.RemoveAt(StartLoc+1,i-StartLoc);
+					Contents[StartLoc].Delete(CommentLoc, EndCommentLoc+3-CommentLoc);
 				}
-				else if(StartLoc != i)
-					Contents.SetAt(i,"<null/>");
-				Contents[StartLoc].Trim();
-				if(Contents[StartLoc].GetLength() <= 0)
+				else
+				{
+					Contents[StartLoc].Truncate(CommentLoc);
+					for (int j = StartLoc; ++j < i;)
+						Contents.SetAt(j,"<null/>");
+					Contents[i].Delete(0, EndCommentLoc+3);
+					if (Contents[i].Trim().IsEmpty())
+						Contents.SetAt(i,"<null/>");
+				}
+				if (Contents[StartLoc].Trim().IsEmpty())
 					Contents.SetAt(StartLoc,"<null/>");
 				StartLoc = -1;
 				continue;
 			}
 		}
-		else if(!insideCDATA)
+		else if (insideCDATA)
+		{
+			if (Contents[i] == "]]>")
+				insideCDATA = false;
+		}
+		else if (Contents[i] == "<![CDATA[")
+		{
+			insideCDATA = true;
+		}
+		else
 		{
 			CommentLoc = Contents[i].Find("<!--",CurLoc);
-			if(CommentLoc >= 0)
+			if (CommentLoc >= 0)
 			{
 				StartLoc = i;
 				CurLoc = CommentLoc+4;
@@ -511,7 +450,7 @@ bool CXMLParser::TrimComments(CStringArray& Contents)
 		CurLoc = 0;
 		i++;
 	}
-	if(StartLoc >= 0)
+	if (StartLoc >= 0)
 	{
 		LOGERROR("'<!--' without '-->'!");
 	}

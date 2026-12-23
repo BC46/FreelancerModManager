@@ -1,7 +1,7 @@
-// FLModManager.h : main header file for the PROJECT_NAME application
+// FLModManager.h : main header file for the application
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -23,7 +23,7 @@
 	#error include 'stdafx.h' before including this file for PCH
 #endif
 
-#define FLMM_VERSION 1.5
+#define FLMM_VERSION 2.0
 
 #include "resource.h"		// main symbols
 #include "singleinstance.h"
@@ -38,13 +38,13 @@ class CFLModManagerApp : public CWinApp, public CSingleInstance
 public:
 	CFLModManagerApp();
 
-	virtual void WakeUp (LPCTSTR aCommandLine) const;
+	virtual void WakeUp(LPCTSTR aCommandLine) const;
 
 	CFLModManagerDlg *dlg;
 	CString AppDir;
 	int AppRetVal;
 // Overrides
-	public:
+public:
 	virtual BOOL InitInstance();
 	bool IsFreelancerRunning();
 	bool IsFLServerRunning();
@@ -56,9 +56,10 @@ public:
 };
 
 void CreateNewDirectories(CString Path, bool MarkNewFolders = true);
-bool SHCopyFile(CString ExistingFile,CString NewFile, bool MarkNewFolders = true);
+void RemoveNewDirectories(CString Path);
+bool SHCopyFile(CString ExistingFile,CString NewFile, bool MarkNewFolders = true, bool HardLink = false);
 bool SHMoveFile(CString ExistingFile,CString NewFile, bool MarkNewFolders);
-bool SHRenameFile(CString ExistingFile,CString NewFile);
+bool SHRenameFile(CString ExistingFile,CString NewFile, bool MarkNewFolders = true);
 bool SHDeleteFile(CString ExistingFile, bool UseShellFunction = false);
 void MakeReadOnly(CString Filename,bool ReadOnly = true);
 bool IsReadOnly(CString Filename);
@@ -66,8 +67,13 @@ bool FilesEqual(CString filename1, CString filename2);
 bool IsDirectoryEmpty(CString Path);
 
 bool CompareStringArrays(CStringArray &SA1, CStringArray &SA2);
+void SortStringArray(CStringArray& SA);
 
 CString ItoCS(int Int);
 CString DtoCS(double D);
+int ToInt(const CString& String);
+double ToDouble(const CString& String);
+
+int CountFileLines(const CString& Filename);
 
 extern CFLModManagerApp theApp;

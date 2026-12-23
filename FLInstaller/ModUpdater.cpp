@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2009 Kevin 'Crazy' Köllner
+// Copyright (C) 2011 Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -18,12 +18,7 @@
 #include "stdafx.h"
 #include "FLModManager.h"
 #include "ModUpdater.h"
-#include "Crc32Dynamic.h"
-#include "XMLParser.h"
-#include <stdio.h>
-//#include <dir.h>
-#include "readahead.h"
-
+#include "ExtractWrapper.h"
 
 CModUpdater::CModUpdater(void)
 {
@@ -33,358 +28,465 @@ CModUpdater::~CModUpdater(void)
 {
 }
 
-bool CModUpdater::UpdateMod(int CurSel, bool stealth)
+double CModUpdater::UpdateMod(int CurSel, bool stealth)
 {
-	double version = 0;
-	char updatexmlpath[300];
-	char tmp[300];
-	CString tmppath;
-	CString tmphash;
-	DWORD dwRetVal;
-	DWORD dwBufSize=512;
-	TCHAR lpPathBuffer[512];
+	ModScript = theDlg->ModScript[CurSel];
+	theDlg->Log("Starting '" + ModScript->Header.Name + "' mod update.");
 
-	theDlg->Log("Starting '" + theDlg->ModScript[CurSel]->Header.Name + "' mod update");
-
-	 // Get the temp path.
-    dwRetVal = GetTempPath(dwBufSize, lpPathBuffer);
-    if (dwRetVal > dwBufSize || (dwRetVal == 0))
+	if (!CreateDirectory(ModScript->ScriptDir + "\\Update", NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
     {
-        return false;
+		theDlg->Log("Error: Unable to create 'Update' directory!");
+        return -1;
     }
 
-	strcpy(updatexmlpath,lpPathBuffer);
-	strcat(updatexmlpath, "update.xml");
-
-	if(!Download(theDlg->ModScript[CurSel]->Header.ModUpdateURL + "/update.xml", updatexmlpath))
+	easyhandle = curl_easy_init();
+	if (easyhandle == NULL)
 	{
-		theDlg->Log( "Error: Unable to download update.xml");
-		CleanUp(updatexmlpath);
-		return false;
-	}
-	theDlg->Log("Debug: downloaded update.xml. Starting to parse it");
-
-	//parse update.xml
-	CXMLParser XP;
-	if(!XP.Load(updatexmlpath))
-	{
-		theDlg->Log( "Error: Unable to load update.xml");
-		CleanUp(updatexmlpath);
-		return false;	
+		theDlg->Log("Error: Unable to initialize libcurl!");
+		return -1;
 	}
 
-	if(!XP.FindTag("update"))
+	ProgressDlg = new CProgressDlg();
+	AfxBeginThread(UpdateThread, this);
+	ProgressDlg->DoModal();
+	delete ProgressDlg;
+
+	curl_easy_cleanup(easyhandle);
+
+	return version;
+}
+
+UINT /*static*/ CModUpdater::UpdateThread(LPVOID pParam)
+{
+	CModUpdater* ModUpdater = (CModUpdater*)pParam;
+
+	ModUpdater->UpdateMod();
+	ModUpdater->ProgressDlg->finished = true;
+
+	return 0;
+}
+
+bool CModUpdater::UpdateMod()
+{
+	version = -1; // assume failure
+
+	CString versionspath;
+	CString tmp;
+	CString filename;
+	CString updatePath;
+
+	// Wait for the dialog to be created.
+	while (ProgressDlg->m_hWnd == NULL)
+		Sleep(10);
+	ProgressDlg->SetWindowText("Updating mod '" + ModScript->Header.Name + "'...");
+	ProgressDlg->InfoCtrl.SetWindowText("Checking version...");
+	ProgressDlg->ProgressCtrl.SetStep(1);
+	
+	updatePath = ModScript->ScriptDir + "\\Update\\";
+	versionspath = updatePath + "versions.txt";
+
+	CString modupdateurl, versionsurl;
+	CUIntArray triedurls;
+	triedurls.SetSize(ModScript->Header.ModUpdateURL.GetSize());
+	srand((UINT)time(0));
+	for (int tries = 0;;)
 	{
-		theDlg->Log( "Error: unable to find 'update' tag in update.xml");	
-		return false;
+		int i;
+		do
+		{
+			i = rand() % triedurls.GetCount();
+		} while (triedurls[i]);
+		triedurls[i] = 1;
+		
+		modupdateurl = ModScript->Header.ModUpdateURL[i];
+		if (modupdateurl[modupdateurl.GetLength()-1] != '/')
+			modupdateurl += '/';
+		versionsurl = modupdateurl + "versions.txt";
+		if (Download(versionsurl, versionspath))
+			break;
+		theDlg->Log("Error: Unable to download '" + versionsurl + "'.");
+		if (++tries == triedurls.GetCount() || ProgressDlg->cancelled)
+			return false;
 	}
 
-	if(XP.FindTag("version",false))
-	{
-		version = ModScript->ToDouble(XP.GetTagDataString());
-	}
-	else
-	{
-		theDlg->Log( "Error: unable to find 'version' tag in update.xml");	
-		return false;
-	}
+	CStringArray versions;
+	CString error;
+	if (!CModScript::ReadFile(versionspath, versions, &error))
+		return theDlg->Log("Error: " + error);
+	if (versions.IsEmpty())
+		return theDlg->Log("Error: versions.txt is empty!");
 
-	if (version == 0)
+	double prev_version, local_version = ModScript->Header.ModVersion;
+	int idx = 0;
+	for (int pos = 0;; idx++)
 	{
-		theDlg->Log( "Error: no mod version found in update.xml");	
-		return false;
+		CString token = versions[0].Tokenize(" ", pos);
+		if (token.IsEmpty())
+			break;
+		prev_version = ToDouble(token);
+		if (prev_version == local_version)
+			break;
 	}
-
-	if (version <= theDlg->ModScript[CurSel]->Header.ModVersion)
+	if (idx == versions.GetUpperBound())
 	{
-		theDlg->Log( "Aborted: no mod update needed (local mod version is higher or equals remote mod version)");	
+		version = 0;
+		theDlg->Log("Aborted: no mod update needed.");
 		return true;
 	}
+	if (idx == versions.GetCount())
+		return theDlg->Logf("Error: %s!", (local_version < prev_version) ? "mod too old to be updated" : "mod version not found in versions.txt");
 
-	while(XP.FindTag("file"))
+	curl_easy_setopt(easyhandle, CURLOPT_NOPROGRESS, 0);
+	curl_easy_setopt(easyhandle, CURLOPT_PROGRESSFUNCTION, Progress);
+	curl_easy_setopt(easyhandle, CURLOPT_PROGRESSDATA, this);
+
+	int start = idx, end = versions.GetCount() - idx - 1;
+	while (++idx < versions.GetCount())
 	{
-		if(XP.FindTag("path",false))
-			tmppath = XP.GetTagDataString();
-		else
-		{
-			theDlg->Log( "Error: missing path tag in update.xml");	
+		if (ProgressDlg->cancelled)
 			return false;
-		}
-		
-		
-		if(XP.FindTag("hash",false))
-			tmphash = XP.GetTagDataString();
-		else
-		{
-			theDlg->Log( "Error: missing hash tag in update.xml");	
-			return false;
-		}
-		
-		CString filename = tmppath.Mid(tmppath.Find("mods\\" + theDlg->ModScript[CurSel]->ScriptDirTitle) + sizeof("mods\\") + theDlg->ModScript[CurSel]->ScriptDirTitle.GetLength()) ;
 
-		//Check hashes
-		theDlg->Log("Debug: check hash of local file and <hash> value");
-		theDlg->Log("Debug: local file: " + GetHash(theDlg->ModScript[CurSel]->ScriptDir + "\\" + filename) + ", <hash>: " + tmphash);
-		if(tmphash != GetHash(theDlg->ModScript[CurSel]->ScriptDir + "\\" + filename))
+		filename = versions[idx];
+		tmp = updatePath + filename;
+		if (!PathFileExists(tmp))
 		{
-			theDlg->Log("Debug: hashes are different, dl the file");
-			// download the file
-			CString filenamehttp;
-		
-			filenamehttp = filename.GetString();
-			filenamehttp.Replace("\\", "/");
-			strcpy(tmp,lpPathBuffer);
-			strcat(tmp, filename.Mid(filename.ReverseFind('\\') + 1));
-		
-
-			if(!Download(theDlg->ModScript[CurSel]->Header.ModUpdateURL + "/" + filenamehttp, tmp))
+			CString info = "Downloading '" + filename + '\'';
+			if (end > 1)
+				info += " (" + ItoCS(idx-start) + '/' + ItoCS(end) + ')';
+			info += "...";
+			ProgressDlg->InfoCtrl.SetWindowText(info);
+			ProgressDlg->ProgressCtrl.SetPos(0);
+			ProgressDlg->ProgressCtrl.SetRange(0,1000);
+				
+			CString filenamehttp = filename;
+			filenamehttp.Replace('\\', '/');
+			filenamehttp.Insert(0, modupdateurl);
+			CString tmpdl = tmp + ".dl";
+			if (!Download(filenamehttp, tmpdl, true))
 			{
-				theDlg->Log( "Error: Unable to download '" + filenamehttp + "'");
-				//theDlg->Log(theDlg->ModScript[CurSel]->Header.ModUpdateURL + "/" + filenamehttp);
-				CleanUp(updatexmlpath);
-				CleanUp(tmp);
-				return false;
+				if (ProgressDlg->cancelled)
+					version = -2;
+				return theDlg->Log((ProgressDlg->cancelled) ? "Aborted: download cancelled at user's request (can be resumed)." 
+															: "Error: Unable to download '" + filenamehttp + "'.");
+			}
+			MoveFile(tmpdl, tmp);
+		}
+
+		ExtractWrapper *wrapper = NULL;
+		if (LZMAExtractWrapper::SupportsFormat(tmp))
+			wrapper = new LZMAExtractWrapper();
+		else if (RarExtractWrapper::SupportsFormat(tmp))
+			wrapper = new RarExtractWrapper();
+		else if (ZipExtractWrapper::SupportsFormat(tmp))
+			wrapper = new ZipExtractWrapper();
+		if (wrapper == NULL || !wrapper->Open(tmp))
+			return theDlg->Log("Error: unsupported archive '" + tmp + "'.");
+
+		ProgressDlg->ProgressCtrl.SetPos(0);
+		ProgressDlg->ProgressCtrl.SetRange(0,wrapper->GetFileCount());
+
+		CString ExtractDir = updatePath + filename;
+		ExtractDir.Truncate(ExtractDir.ReverseFind('.'));
+		bool extract_test = false;
+		if (!CreateDirectory(ExtractDir, NULL))
+		{
+			if (GetLastError() != ERROR_ALREADY_EXISTS)
+			{
+				delete wrapper;
+				return theDlg->Log("Error: unable to create '" + filename + "'!");
+			}
+			extract_test = true;
+		}
+
+		int i;
+		for (i=0;i<wrapper->GetFileCount();i++)
+		{
+			if (ProgressDlg->cancelled)
+			{
+				delete wrapper;
+				version = -2;
+				return theDlg->Log("Aborted: extraction cancelled at user's request (can be resumed).");
 			}
 
-			
-			
-
-			//CRC check
-			theDlg->Log("Debug: verify the new file");
-			if(!VerifyFile(CurSel, tmp, tmphash, filename))
+			try
 			{
-				CleanUp(updatexmlpath);
-				CleanUp(tmp);
-				return false;
+				ProgressDlg->InfoCtrl.SetWindowText(wrapper->GetFileName(i));
+
+				if (!extract_test || !PathFileExists(ExtractDir + '\\' + wrapper->GetFileName(i)))
+					if (!wrapper->ExtractFile(i, ExtractDir))
+						break;
+	
+				ProgressDlg->ProgressCtrl.StepIt();
+				CString prog;
+				prog.Format("%d%% (%d/%d)", (i+1) * 100 / wrapper->GetFileCount(), i+1, wrapper->GetFileCount());
+				ProgressDlg->ProgressText.SetWindowText(prog); 
 			}
-			//Move file
-			theDlg->Log("Debug: move the file");
-			SHMoveFile(tmp, theDlg->ModScript[CurSel]->ScriptDir + "\\" + filename, false);
+			catch(CException *pEx)
+			{
+				pEx->ReportError();
+				pEx->Delete();
+				break;
+			}
 		}
-		XP.GoUp();
+		if (i != wrapper->GetFileCount())
+		{
+			delete wrapper;
+			return theDlg->Log("Error: extracting '" + tmp + "' failed!");
+		}
+
+		ProgressDlg->InfoCtrl.SetWindowText("Applying '" + filename + "'...");
+		ProgressDlg->ProgressCtrl.SetPos(0);
+		ProgressDlg->ProgressCtrl.SetRange(0, wrapper->GetFileCount());
+
+		CStringArray delList;
+		CString delName = ExtractDir + "\\Update\\delete.lst";
+		if (PathFileExists(delName) && CModScript::ReadFile(delName, delList))
+		{
+			for (int i = 0; i < delList.GetCount(); i++)
+				DeleteFile(ModScript->ScriptDir + '\\' + delList[i]);
+		}
+		DeleteFile(delName);
+
+		for (i = 0; i < wrapper->GetFileCount(); i++)
+		{
+			CString file = ModScript->ScriptDir + '\\' + wrapper->GetFileName(i);
+			DeleteFile(file);
+			MoveFile(ExtractDir + '\\' + wrapper->GetFileName(i), file);
+			
+			ProgressDlg->ProgressCtrl.StepIt();
+			CString prog;
+			prog.Format("%d%% (%d/%d)", (i+1) * 100 / wrapper->GetFileCount(), i+1, wrapper->GetFileCount());
+			ProgressDlg->ProgressText.SetWindowText(prog); 
+		}
+		SHDeleteFile(ExtractDir, true);
+
+		wrapper->Close();
+		delete wrapper;
 	}
-	theDlg->Log("Debug: clean up");
-	CleanUp(updatexmlpath);
-	theDlg->Log("Mod successfully updated");
+
+	// Set the latest version (displayed before the mod is reloaded).
+	version = ToDouble(versions[0].Mid(versions[0].ReverseFind(' ')+1));
+
+	theDlg->Log("Mod successfully updated.");
 	return true;
 }
 
-void CModUpdater::CleanUp(CString path)
+bool CModUpdater::Download(CString url, CString path, bool resume)
 {
-	//Clean Up
-	SHDeleteFile(path);
+	FILE* file = fopen(path, (resume) ? "ab" : "wb");
+	if (file == NULL)
+		return false;
+
+	StartPos = 0;
+	if (resume)
+	{
+		fseek(file, 0, SEEK_END);
+		StartPos = ftell(file);
+	}
+
+	curl_easy_setopt(easyhandle, CURLOPT_URL, url);
+	curl_easy_setopt(easyhandle, CURLOPT_WRITEDATA, file);
+	curl_easy_setopt(easyhandle, CURLOPT_RESUME_FROM, StartPos);
+	
+	int rc = curl_easy_perform(easyhandle);
+	
+	fclose(file);
+	return (rc == 0);
 }
 
-
-bool CModUpdater::Download(CString url, CString path)
+int /*static*/ CModUpdater::Progress(void* clientp, double dltotal, double dlnow, double dlspeed, double current_speed)
 {
-	if(URLDownloadToFile(0, url, path, 0, 0) == S_OK)
+	CModUpdater* ModUpdater = (CModUpdater*)clientp;
+	if (ModUpdater->ProgressDlg->cancelled)
+		return 1;
+
+	dlnow += ModUpdater->StartPos;
+	dltotal += ModUpdater->StartPos;
+	ModUpdater->ProgressDlg->ProgressCtrl.SetPos((int)(dlnow/dltotal * 1000));
+
+	CString speed[2];
+	double val[2];
+	val[0] = current_speed;
+	val[1] = dlspeed;
+	for (int i = 0; i < 2; i++)
 	{
-		theDlg->Log("Debug: convert linebreaks");
-
-		// change unix line breaks to dos line breaks
-
-		readahead *f = new readahead(path, 3);
-		//printf("%s:\n", argv[i]);
-	    if (!f->open())
-		{		
-			//fputs("Can't open file\n", stderr);	
-			theDlg->Log("Error: Can't open file");
-			return false;
-		}
-		FILE *t = tmpfile();
-		while ((*f)[0] != EOF)
-		{
-		if ((*f)[0] == '\r' && (*f)[1] == '\n')
-		{
-			fputc('\n', t);
-			f->advance(2);
-		}
-		else if ((*f)[0] == '\n')
-		{
-	        fputc('\n', t);
-			f->advance(1);
-		}
+		if (val[i] < 1000)
+			speed[i].Format("%d B/s", (int)val[i]);
+		else if (val[i] < 100000)
+			speed[i].Format("%.1f kB/s", val[i] / 1000);
+		else if (val[i] < 1000000)
+			speed[i].Format("%.0f kB/s", val[i] / 1000);
 		else
-		{
-	        fputc((*f)[0], t);
-			f->advance(1);
-		}
-		}
-		delete f;
-		rewind(t);
-	    FILE *ff = fopen(path, "w");
-		if (ff == NULL)
-		{
-			//fputs("Can't modify file\n", stderr);
-			//continue;
-			theDlg->Log("Error: Can't modify file");
-			return false;
-		}
-		int c;
-		while ((c = fgetc(t)) != EOF)
-		fputc(c, ff);
-		fclose(t);
-		fclose(ff);
-
-		/*
-		CStdioFile myUpdateFile;
-		CFileException fileUpdateException;
-		
-		if(!myUpdateFile.Open(path,CStdioFile::modeReadWrite,&fileUpdateException))
-		{
-			return false;
-		}		
-
-		CStringArray contents;
-		CString buffer;
-		int count = 0;
-		while(myUpdateFile.ReadString(buffer))
-		{
-			theDlg->Log(buffer);
-			contents.Add(buffer);
-			count++;
-		}
-		myUpdateFile.Close();
-		
-		if(!myUpdateFile.Open(path,CFile::modeCreate | CStdioFile::modeWrite,&fileUpdateException))
-		{
-			return false;
-		}	
-		int i = 0;
-		while(i < (count))
-		{
-			myUpdateFile.WriteString(contents[i]);
-			if(i < (count-1))
-				myUpdateFile.WriteString("\n");
-			i++;
-		}
-
-		myUpdateFile.Close();	
-		*/
-		return true;
+			speed[i].Format("%.1f MB/s", val[i] / 1000000);
 	}
-	else
-	{
-		return false;
-	}
+	CString prog;
+	prog.Format("%.0f%% (%ld/%ld), %s (%s overall)", dlnow/dltotal * 100, (long)dlnow, (long)dltotal, speed[0], speed[1]);
+
+	ModUpdater->ProgressDlg->ProgressText.SetWindowText(prog); 
+	return 0;
 }
 
-
-bool CModUpdater::CreateStruct(int CurSel)
+double CModUpdater::CreateStruct(int CurSel, int& deletedCnt, int& addedCnt, int& modifiedCnt)
 {
-	char tmp[300];
-	LPSTR modpath = new char[300];
-	
-	strcpy(modpath, theDlg->ModScript[CurSel]->ScriptDir);
-	
-	strcpy(tmp, modpath);
-	strcat(tmp,"\\update.xml");
+	TCHAR cwd[MAX_PATH];
+	GetCurrentDirectory(MAX_PATH, cwd);
+	ModScript = theDlg->ModScript[CurSel];
+	SetCurrentDirectory(ModScript->ScriptDir);
 
-	CFileException fileException;
-	
-	if(!myFile.Open(tmp,CFile::modeCreate | CStdioFile::modeWrite,&fileException))
+	if (!CreateDirectory("Update", NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
+    {
+		SetCurrentDirectory(cwd);
+		return theDlg->Log("Error: Unable to create 'Update' directory!");
+    }
+
+	CString tmp = "Update\\versions.txt";
+
+	CStringArray versions;
+	CModScript::ReadFile(tmp, versions);
+	if (versions.IsEmpty())
+		versions.Add("");
+
+	CString curVer = DtoCS(ModScript->Header.ModVersion);
+	CString prevVer;
+	bool firstRun = versions[0].IsEmpty();
+	if (!firstRun)
 	{
-		return false;
+		prevVer = versions[0].Mid(versions[0].ReverseFind(' ')+1);
+		if (prevVer == curVer)
+		{
+			SetCurrentDirectory(cwd);
+			return theDlg->Log("Error: Version number (" + curVer + ") has not changed!");
+		}
+		if (ToDouble(prevVer) > ModScript->Header.ModVersion)
+		{
+			SetCurrentDirectory(cwd);
+			return theDlg->Log("Error: Current version (" + curVer + ") is smaller than previous version (" + prevVer + ")!");
+		}
+		versions[0] += ' ';
 	}
+	versions[0] += curVer;
+
 	CWaitCursor wc;
 
-	myFile.WriteString("<update>\n\n<version>\n" + DtoCS(theDlg->ModScript[CurSel]->Header.ModVersion) + "\n</version>\n\n\n");
-	strcpy(tmp, modpath);
-	strcat(tmp,"\\");
-	ScanFolder(tmp);
-	myFile.WriteString("</update>");
+	FileList.RemoveAll();
+	ScanFolder("");
+	SortStringArray(FileList);
+	CModScript::WriteFile("Update\\File-" + curVer + ".lst", FileList);
 
-	myFile.Close();	
-	
-	return true;
+	deletedCnt = addedCnt = modifiedCnt = 0;
+	double rc = ToDouble(prevVer);
+	if (!firstRun)
+	{
+		CTime after;
+		CFileStatus fs;
+		CStringArray prevList, delList;
+		if (!CModScript::ReadFile("Update\\File-" + prevVer + ".lst", prevList))
+		{
+			theDlg->Log("Warning: 'File-" + prevVer + ".lst' doesn't exist, only updating files modified after versions.txt.");
+			CFile::GetStatus(tmp, fs);
+		}
+		else
+		{
+			CFile::GetStatus("Update\\File-" + prevVer + ".lst", fs);
+		}
+		after = fs.m_mtime;
+
+		if (prevList.IsEmpty())
+		{
+			// Remove the files that haven't been modified, leaving the files that have changed.
+			for (int i = FileList.GetCount(); --i >= 0;)
+			{
+				CFile::GetStatus(FileList[i], fs);
+				if (fs.m_mtime < after)
+					FileList.RemoveAt(i);
+				else
+					modifiedCnt++;
+			}
+		}
+		else
+		{
+			// Run through both lists and see what needs to be done.
+			int i = prevList.GetCount()-1, j = FileList.GetCount()-1;
+			while (i >= 0 && j >= 0)
+			{
+				int cmp = prevList[i].CompareNoCase(FileList[j]);
+				if (cmp == 0)
+				{
+					// File is in both lists, check the modified time.
+					CFile::GetStatus(FileList[j], fs);
+					if (fs.m_mtime < after)
+						FileList.RemoveAt(j);
+					else
+						modifiedCnt++;
+					prevList.RemoveAt(i);
+					i--;
+					j--;
+				}
+				else if (cmp > 0)
+				{
+					// File is in prevList, but not FileList, delete it.
+					i--;
+					deletedCnt++;
+				}
+				else // (cmp < 0)
+				{
+					// File is in FileList, but not prevList, add it.
+					j--;
+					addedCnt++;
+				}
+			}
+		}		
+		CZipArchive zip;
+		CString zipname = ModScript->ScriptDirTitle + "-" + curVer + ".zip";
+		versions.Add(zipname);
+		try
+		{
+			zip.Open("Update\\" + zipname, CZipArchive::zipCreate);
+			for (int i = 0; i < FileList.GetCount(); i++)
+				zip.AddNewFile(FileList[i]);
+			if (!prevList.IsEmpty())
+			{
+				CModScript::WriteFile("Update\\delete.lst", prevList);
+				zip.AddNewFile("Update\\delete.lst");
+				DeleteFile("Update\\delete.lst");
+			}
+			zip.Close();
+		}
+		catch (CException* pEx)
+		{
+			pEx->ReportError();
+			pEx->Delete();
+			zip.Close(CZipArchive::afWriteDir);
+			rc = 0;
+		}
+	}
+	CModScript::WriteFile(tmp, versions);
+
+	SetCurrentDirectory(cwd);
+	return rc;
 }
 
 void CModUpdater::ScanFolder(CString path)
 {
-	
-	HANDLE fHandle; 
-	WIN32_FIND_DATA wfd; 
+	HANDLE fHandle;
+	WIN32_FIND_DATA wfd;
 
-	fHandle=FindFirstFile(path + "*",&wfd); 
-
-	do 
-	{ 
-		if (!( (wfd.cFileName[0]=='.') && ( (wfd.cFileName[1]=='.' && wfd.cFileName[2]==0) || wfd.cFileName[1]==0 ) )) 
-		{ 			
-			{
-				if (wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) 
-				{ 
-					ScanFolder(path + wfd.cFileName + "\\");
-				} 
-				else 
-				{ 
-					CString name = wfd.cFileName;
-					if (name.CompareNoCase("update.xml") != 0)
-						myFile.WriteString("<file>\n<path>\n" + path + wfd.cFileName + "\n</path>\n<hash>\n" + GetHash(path + wfd.cFileName) + "\n</hash>\n</file>\n\n");
-				}
-			}
-		} 
-	} 
-	while (FindNextFile(fHandle,&wfd)); 
-	FindClose(fHandle);
-}
-
-CString CModUpdater::GetHash(CString path)
-{
-	DWORD dwCrc32, dwErrorCode = NO_ERROR;
-	CCrc32Dynamic *pobCrc32Dynamic = NULL;
-
-	pobCrc32Dynamic = new CCrc32Dynamic;
-
-	pobCrc32Dynamic->Init();
-	dwErrorCode = pobCrc32Dynamic->FileCrc32Assembly(path, dwCrc32);
-	pobCrc32Dynamic->Free();
-
-	delete pobCrc32Dynamic;
-
-	CString strResult;
-	if(dwErrorCode == NO_ERROR)
-		strResult.Format(_T("%08x"), dwCrc32);
-	else
-		strResult = "00000000";
-
-	return strResult;
-}
-
-bool CModUpdater::VerifyFile(int CurSel, CString path, CString hash, CString filename, bool stealth)
-{
-	if (GetHash(path) != hash)
+	fHandle=FindFirstFile(path + "*",&wfd);
+	do
 	{
-		theDlg->Log( "Error: CRC check of '" + filename + "' failed");
-		theDlg->Log( "Debug: dl'ed file: " + GetHash(path) + ", hash: " + hash);
-		if(!stealth)
-		{
-			int iRet = Wnd.MessageBox("CRC check failed","Freelancer Mod Manager",MB_ABORTRETRYIGNORE | MB_ICONEXCLAMATION);
-			if(iRet == IDRETRY)
+		if (!( (wfd.cFileName[0]=='.') && ( (wfd.cFileName[1]=='.' && wfd.cFileName[2]==0) || wfd.cFileName[1]==0 ) )
+			&& !(wfd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) )
+		{ 			
+			if (wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
 			{
-				theDlg->Log( "Retrying: downloading '" + filename + "'");
-				if(!Download(theDlg->ModScript[CurSel]->Header.ModUpdateURL + "/" + filename, path))
-				{
-					theDlg->Log( "Error: unable to download '" + filename + "'");
-					return false;
-				}
-				VerifyFile(CurSel, path, hash, filename, stealth);
-			}
-			else if (iRet == IDABORT)
-			{
-				theDlg->Log( "Aborted.");
-				return false;
-			}
-			else if (iRet == IDIGNORE)
-			{
-				theDlg->Log( "Ignoring...");
-				return true;
-			}
+				if (!path.IsEmpty() || _stricmp(wfd.cFileName, "Update") != 0)
+					ScanFolder(path + wfd.cFileName + "\\");
+			} 
 			else
-				return false;
+			{
+				FileList.Add(path + wfd.cFileName);
+			}
 		}
-		return false;
-	}
-	return true;
+	} while (FindNextFile(fHandle,&wfd)); 
+	FindClose(fHandle);
 }

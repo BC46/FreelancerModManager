@@ -1,5 +1,5 @@
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -33,16 +33,14 @@ public:
 // Dialog Data
 	enum { IDD = IDD_MODOPTIONS };
 
-	CModScript *ModScript;
-
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
 
-	CArray<void*> ComboBox;
+	CModScript *ModScript;
+	COptionTree OptionTree;
+	CPtrArray ComboBox, CheckBox;
 
 	DECLARE_MESSAGE_MAP()
 	virtual void OnOK();
-public:
 	virtual BOOL OnInitDialog();
-	COptionTree OptionTree;
 };

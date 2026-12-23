@@ -1,33 +1,20 @@
-///////////////////////////////////////////////////////////////////////////////
-// $Workfile: ZipAutoBuffer.cpp $
-// $Archive: /ZipArchive_STL/ZipAutoBuffer.cpp $
-// $Date: 02-01-19 18:21 $ $Author: Tadeusz Dracz $
 ////////////////////////////////////////////////////////////////////////////////
 // This source file is part of the ZipArchive library source distribution and
-// is Copyright 2000-2003 by Tadeusz Dracz (http://www.artpol-software.com/)
+// is Copyrighted 2000 - 2010 by Artpol Software - Tadeusz Dracz
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
 // as published by the Free Software Foundation; either version 2
 // of the License, or (at your option) any later version.
 // 
-// For the licensing details see the file License.txt
+// For the licensing details refer to the License.txt file.
+//
+// Web Site: http://www.artpol-software.com
 ////////////////////////////////////////////////////////////////////////////////
-
 
 #include "stdafx.h"
 #include "ZipAutoBuffer.h"
-#include <memory.h> 
-
-// #ifdef _DEBUG
-// #undef THIS_FILE
-// static char THIS_FILE[]=__FILE__;
-// #define new DEBUG_NEW
-// #endif
-
-//////////////////////////////////////////////////////////////////////
-// Construction/Destruction
-//////////////////////////////////////////////////////////////////////
+#include <memory.h>
 
 CZipAutoBuffer::CZipAutoBuffer()
 {
@@ -65,7 +52,7 @@ char* CZipAutoBuffer::Allocate(DWORD iSize, bool bZeroMemory)
 	else
 	{
 		if (bZeroMemory)
-			memset(m_pBuffer, 0, iSize); // zerowanie bufora
+			memset(m_pBuffer, 0, iSize);
 		return m_pBuffer;
 	}
 
@@ -73,7 +60,7 @@ char* CZipAutoBuffer::Allocate(DWORD iSize, bool bZeroMemory)
 	{
 			m_pBuffer = new char [iSize];
 			if (bZeroMemory)
-				memset(m_pBuffer, 0, iSize); // zerowanie bufora
+				memset(m_pBuffer, 0, iSize);
 			m_iSize = iSize;
 	}
 	else 

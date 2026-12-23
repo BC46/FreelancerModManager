@@ -1,7 +1,7 @@
 // ModInformationDlg.cpp : implementation file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -20,7 +20,6 @@
 #include "stdafx.h"
 #include "FLModManager.h"
 #include "ModInformationDlg.h"
-#include ".\modinformationdlg.h"
 
 
 // CModInformationDlg dialog
@@ -28,9 +27,6 @@
 IMPLEMENT_DYNAMIC(CModInformationDlg, CDialog)
 CModInformationDlg::CModInformationDlg(CWnd* pParent /*=NULL*/)
 	: CDialog(CModInformationDlg::IDD, pParent)
-	, HeaderText(_T(""))
-	, InfoText(_T(""))
-	, QuestionText(_T(""))
 {
 }
 
@@ -57,15 +53,12 @@ BOOL CModInformationDlg::OnInitDialog()
 {
 	CDialog::OnInitDialog();
 
-	if(!infoBuf)
-		return TRUE;
-
 	int loc = infoBuf.Find('\n');
-	if(loc >= 0)
+	if (loc >= 0)
 	{
 		HeaderText = infoBuf.Left(loc-1);
 		int loc2 = infoBuf.Find('\n',loc+1);
-		if(loc2 >= 0)
+		if (loc2 >= 0)
 		{
 			QuestionText = infoBuf.Mid(loc+1,loc2-loc-2);
 			InfoText = infoBuf.Mid(loc2+1);

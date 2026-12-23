@@ -1,7 +1,7 @@
 // ModListCtrl.cpp : implementation file
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -49,15 +49,12 @@ void CModListCtrl::OnDropFiles(HDROP hDropInfo)
 
 	theDlg->ActivateTopParent();
 
-	TCHAR szFilename[MAX_PATH + 1];
-	for (UINT nFile = 0 ; nFile < nNumFilesDropped; nFile++)
+	TCHAR szFilename[MAX_PATH];
+	for (UINT nFile = 0; nFile < nNumFilesDropped; nFile++)
 	{
-		DragQueryFile(hDropInfo, nFile, szFilename, MAX_PATH + 1);
+		DragQueryFile(hDropInfo, nFile, szFilename, MAX_PATH);
 
-		if(nFile+1 == nNumFilesDropped)
-			theDlg->InstallMod(szFilename);
-		else
-			theDlg->InstallMod(szFilename,false);
+		theDlg->InstallMod(szFilename, (nFile+1 == nNumFilesDropped));
 	}
 
 	DragFinish(hDropInfo);

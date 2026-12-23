@@ -25,7 +25,8 @@
 
 // Added Headers
 #include "CommonRes.h"
-#include <..\src\mfc\afximpl.h>
+//DECLARE_HANDLE(HRAWINPUT);
+//#include <..\src\mfc\afximpl.h>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW

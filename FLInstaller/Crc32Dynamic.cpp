@@ -107,7 +107,7 @@ DWORD CCrc32Dynamic::FileCrc32Assembly(LPCTSTR szFilename, DWORD &dwCrc32) const
 			FILE_SHARE_READ,
 			NULL,
 			OPEN_EXISTING,
-			FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_SEQUENTIAL_SCAN,
+			FILE_FLAG_SEQUENTIAL_SCAN,
 			NULL);
 		if(hFile == INVALID_HANDLE_VALUE)
 			dwErrorCode = GetLastError();
@@ -139,10 +139,10 @@ DWORD CCrc32Dynamic::FileCrc32Assembly(LPCTSTR szFilename, DWORD &dwCrc32) const
 
 					lea esi, buffer				// Load buffer
 					mov ebx, dwBytesRead		// Load dwBytesRead
+					xor eax, eax				// Clear the eax register
 					lea edx, [esi + ebx]		// Calculate the end of the buffer
 
 				crc32loop:
-					xor eax, eax				// Clear the eax register
 					mov bl, byte ptr [esi]		// Load the current source byte
 					
 					mov al, cl					// Copy crc value into eax

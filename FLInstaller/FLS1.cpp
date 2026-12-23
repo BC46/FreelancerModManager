@@ -2,7 +2,7 @@
 // that uses Sherlog's decryption formula
 //
 // Freelancer Mod Manager
-// Copyright (C) 2003-2009 Matthew Lieder, Kevin 'Crazy' Köllner
+// Copyright (C) 2003-2011 Matthew Lieder, Kevin 'Crazy' Köllner, Jason Hood
 // 
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public License
@@ -28,37 +28,33 @@
 // Returns 3 if the file doesn't start with FLS1
 int FLS1(CString FileName, CString OutputFileName)
 {
-	FILE * f = NULL;
+	FILE * f;
 	int file_size;
 
-	f = fopen (FileName.GetBuffer(), "rb");
-	FileName.ReleaseBuffer();
+	f = fopen (FileName, "rb");
 	if (!f)
 		return 1;
 
+	char header[4];
+	if (fread(header, 4, 1, f) <= 0)
+	{
+		fclose(f);
+		return 3;
+	}
+
+	if (memcmp(header, "FLS1", 4) != 0)
+	{
+		fclose(f);
+		return 3;
+	}
+
 	// get file size
 	fseek(f, 0, SEEK_END);
-	file_size = ftell(f);
-	char *buffer = new char[file_size-3];
-	fseek(f, 0, SEEK_SET);
+	file_size = ftell(f) - 4;
+	char *buffer = new char[file_size];
+	fseek(f, 4, SEEK_SET);
 
-	char header[5];
-	if(fread(header, 4, 1, f) <= 0)
-	{
-		fclose(f);
-		delete[] buffer;
-		return 3;
-	}
-
-	header[4] = 0;
-	if(strcmp(header,"FLS1") != 0)
-	{
-		fclose(f);
-		delete[] buffer;
-		return 3;
-	}
-
-	if(fread(buffer, file_size-4, 1, f) <= 0)
+	if (fread(buffer, file_size, 1, f) <= 0)
 	{
 		fclose(f);
 		delete[] buffer;
@@ -66,37 +62,19 @@ int FLS1(CString FileName, CString OutputFileName)
 	}
 	fclose(f);
 
-	unsigned char Key = 0;
-	for(int i=0;i<file_size-4;i++)
+	for (int i=0;i<file_size;i++)
 	{
-		switch(i%4)
-		{
-		case 0:
-			Key = 'G';
-			break;
-		case 1:
-			Key = 'e';
-			break;
-		case 2:
-			Key = 'n';
-			break;
-		case 3:
-			Key = 'e';
-			break;
-		}
-		Key = (Key+i) % 256;
-		buffer[i] = buffer[i] ^ (0x80 | Key);
+		buffer[i] ^= 0x80 | ("Gene"[i&3] + i);
 	}
 
-	FILE * out = fopen (OutputFileName.GetBuffer(), "wb");
-	OutputFileName.ReleaseBuffer();
+	FILE * out = fopen (OutputFileName, "wb");
 	if (!out)
 	{
 		delete[] buffer;
 		return 6;
 	}
 
-	if(fwrite(buffer, file_size-4, 1, out) <= 0)
+	if (fwrite(buffer, file_size, 1, out) <= 0)
 	{
 		fclose(out);
 		delete[] buffer;

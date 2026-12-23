@@ -579,7 +579,7 @@ private:
 		const std::vector<double>& samps = timer.getSamples();
 
 		unsigned int numSamples = timer.getNumberSamples();
-		int width = (int)log10(numSamples) + 1;
+		int width = (int)log10((double)numSamples) + 1;
 		for (unsigned int i = 0; i < numSamples; i++)
 			ostr << "Sample " << std::setw(width) << i + 1 << " = " << timeToString(samps[i]) << std::endl;
 		ostr << std::endl;
