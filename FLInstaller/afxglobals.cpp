@@ -44,6 +44,17 @@ static const CString strDefaultFontName = _T("MS Sans Serif");
 static const CString strVertFontName = _T("Arial");
 static const CString strMarlettFontName = _T("Marlett");
 
+HINSTANCE AFX_GLOBAL_DATA::m_hinstD2DDLL = NULL;
+HINSTANCE AFX_GLOBAL_DATA::m_hinstDWriteDLL = NULL;
+
+ID2D1Factory* AFX_GLOBAL_DATA::m_pDirect2dFactory = NULL;
+IDWriteFactory* AFX_GLOBAL_DATA::m_pWriteFactory = NULL;
+IWICImagingFactory* AFX_GLOBAL_DATA::m_pWicFactory = NULL;
+
+D2D1MAKEROTATEMATRIX AFX_GLOBAL_DATA::m_pfD2D1MakeRotateMatrix = NULL;
+
+BOOL AFX_GLOBAL_DATA::m_bD2DInitialized = FALSE;
+
 CMemDC::CMemDC(CDC& dc, CWnd* pWnd) :
 	m_dc(dc), m_bMemDC(FALSE), m_hBufferedPaint(NULL), m_pOldBmp(NULL)
 {
@@ -160,8 +171,40 @@ static int CALLBACK FontFamalyProcFonts(const LOGFONT FAR* lplf, const TEXTMETRI
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// DLL Load Helper
+
+inline HMODULE AfxLoadSystemLibraryUsingFullPath(_In_z_ const WCHAR *pszLibrary)
+{
+	WCHAR wszLoadPath[MAX_PATH+1];
+	if (::GetSystemDirectoryW(wszLoadPath, _countof(wszLoadPath)) == 0)
+	{
+		return NULL;
+	}
+
+	if (wszLoadPath[wcslen(wszLoadPath)-1] != L'\\')
+	{
+		if (wcscat_s(wszLoadPath, _countof(wszLoadPath), L"\\") != 0)
+		{
+			return NULL;
+		}
+	}
+
+	if (wcscat_s(wszLoadPath, _countof(wszLoadPath), pszLibrary) != 0)
+	{
+		return NULL;
+	}
+
+	return(::AfxCtxLoadLibraryW(wszLoadPath));
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // Cached system metrics, etc
 AFX_GLOBAL_DATA afxGlobalData;
+
+#ifdef _AFXDLL
+// Reference count on global data
+DWORD g_dwAfxGlobalDataRef = 0;
+#endif
 
 // Initialization code
 AFX_GLOBAL_DATA::AFX_GLOBAL_DATA()
@@ -211,7 +254,7 @@ AFX_GLOBAL_DATA::AFX_GLOBAL_DATA()
 		m_pfEndBufferedPaint = NULL;
 	}
 
-	m_hinstDwmapiDLL = ::AfxCtxLoadLibraryW(L"dwmapi.dll");
+	m_hinstDwmapiDLL = AfxLoadSystemLibraryUsingFullPath(L"dwmapi.dll");
 	if (m_hinstDwmapiDLL != NULL)
 	{
 		m_pfDwmExtendFrameIntoClientArea = (DWMEXTENDFRAMEINTOCLIENTAREA)::GetProcAddress(m_hinstDwmapiDLL, "DwmExtendFrameIntoClientArea");
@@ -335,6 +378,7 @@ void AFX_GLOBAL_DATA::UpdateFonts()
 	// Initialize fonts:
 
 	NONCLIENTMETRICS info;
+	info.cbSize = sizeof(info);
 	GetNonClientMetrics (info);
 
 	LOGFONT lf;
@@ -385,7 +429,7 @@ void AFX_GLOBAL_DATA::UpdateFonts()
 			lstrcpy(lf.lfFaceName, strDefaultFontName);
 		}
 	}
-	
+
 	fontRegular.CreateFontIndirect(&lf);
 
 	// Create small font:
@@ -402,6 +446,7 @@ void AFX_GLOBAL_DATA::UpdateFonts()
 
 	// Create tooltip font:
 	NONCLIENTMETRICS ncm;
+	ncm.cbSize = sizeof(ncm);
 	GetNonClientMetrics (ncm);
 
 	lf.lfItalic = ncm.lfStatusFont.lfItalic;
@@ -853,12 +898,6 @@ void AFX_GLOBAL_DATA::ReleaseTaskBarRefs()
 		RELEASE(m_pTaskbarList3);
 		m_pTaskbarList3 = NULL;
 	}
-
-	if (m_bComInitialized)
-	{
-		CoUninitialize();
-		m_bComInitialized = FALSE;
-	}
 }
 #endif
 
@@ -878,6 +917,7 @@ void AFX_GLOBAL_DATA::CleanUp()
 	fontTooltip.DeleteObject();
 
 	ReleaseTaskBarRefs();
+	ReleaseD2DRefs();
 
 	if (m_bBufferedPaintInited && m_pfBufferedPaintUnInit != NULL)
 	{
@@ -898,6 +938,12 @@ void AFX_GLOBAL_DATA::CleanUp()
 	}
 
 	m_bEnableAccessibility = FALSE;
+
+	if (m_bComInitialized)
+	{
+		CoUninitialize();
+		m_bComInitialized = FALSE;
+	}
 }
 
 void ControlBarCleanUp()
@@ -963,6 +1009,22 @@ BOOL AFX_GLOBAL_DATA::DrawParentBackground(CWnd* pWnd, CDC* pDC, LPRECT rectClip
 	return bRes;
 }
 
+#ifdef _AFXDLL
+void AfxGlobalsAddRef()
+{
+	g_dwAfxGlobalDataRef++;
+}
+
+void AfxGlobalsRelease()
+{
+	g_dwAfxGlobalDataRef--;
+	if (g_dwAfxGlobalDataRef == 0)
+	{
+		ControlBarCleanUp();
+	}
+}
+#endif
+
 CFrameWnd* AFXGetParentFrame(const CWnd* pWnd)
 {
 	if (pWnd->GetSafeHwnd() == NULL)
@@ -975,6 +1037,7 @@ CFrameWnd* AFXGetParentFrame(const CWnd* pWnd)
 
 	while (pParentWnd != NULL)
 	{
+#if 0
 		if (pParentWnd->IsKindOf(RUNTIME_CLASS(CPaneFrameWnd)))
 		{
 			CPaneFrameWnd* pMiniFrame = DYNAMIC_DOWNCAST(CPaneFrameWnd, pParentWnd);
@@ -1292,7 +1355,7 @@ BOOL AFX_GLOBAL_DATA::Resume()
 
 	if (m_hinstDwmapiDLL != NULL)
 	{
-		m_hinstDwmapiDLL = ::AfxCtxLoadLibraryW(L"dwmapi.dll");
+		m_hinstDwmapiDLL = AfxLoadSystemLibraryUsingFullPath(L"dwmapi.dll");
 		ENSURE(m_hinstDwmapiDLL != NULL);
 
 		m_pfDwmExtendFrameIntoClientArea = (DWMEXTENDFRAMEINTOCLIENTAREA)::GetProcAddress (m_hinstDwmapiDLL, "DwmExtendFrameIntoClientArea");
@@ -1338,12 +1401,12 @@ BOOL AFX_GLOBAL_DATA::GetNonClientMetrics (NONCLIENTMETRICS& info)
 		LOGFONT lfMessageFont;
 	};
 
-	const UINT cbProperSize = (_AfxGetComCtlVersion() < MAKELONG(1, 6))
-		? sizeof(AFX_OLDNONCLIENTMETRICS) : sizeof(NONCLIENTMETRICS);
+	if (_AfxGetComCtlVersion() < MAKELONG(1, 6))
+	{
+		info.cbSize = sizeof(AFX_OLDNONCLIENTMETRICS);
+	}
 
-	info.cbSize = cbProperSize;
-
-	return ::SystemParametersInfo(SPI_GETNONCLIENTMETRICS, cbProperSize, &info, 0);
+	return ::SystemParametersInfo(SPI_GETNONCLIENTMETRICS, info.cbSize, &info, 0);
 }
 
 
@@ -1408,4 +1471,100 @@ HRESULT AFX_GLOBAL_DATA::ShellCreateItemFromParsingName(PCWSTR pszPath, IBindCtx
 	}
 
 	return (*pSHCreateItemFromParsingName)(pszPath, pbc, riid, ppv);
+}
+
+BOOL AFX_GLOBAL_DATA::InitD2D(D2D1_FACTORY_TYPE d2dFactoryType, DWRITE_FACTORY_TYPE writeFactoryType)
+{
+	if (m_bD2DInitialized)
+	{
+		return TRUE;
+	}
+
+	HRESULT hr = S_OK;
+
+	if (!m_bComInitialized)
+	{
+		hr = CoInitialize(NULL);
+		if (FAILED(hr))
+		{
+			return FALSE;
+		}
+	}
+
+	m_bComInitialized = TRUE;
+
+	if ((m_hinstD2DDLL = AfxLoadSystemLibraryUsingFullPath(L"D2D1.dll")) == NULL)
+	{
+		return FALSE;
+	}
+
+	typedef HRESULT (WINAPI * D2D1CREATEFACTORY)(D2D1_FACTORY_TYPE factoryType, REFIID riid, CONST D2D1_FACTORY_OPTIONS *pFactoryOptions, void **ppIFactory);
+	typedef HRESULT (WINAPI * DWRITECREATEFACTORY)(DWRITE_FACTORY_TYPE factoryType, REFIID riid, IUnknown **factory);
+
+	D2D1CREATEFACTORY pfD2D1CreateFactory = (D2D1CREATEFACTORY)::GetProcAddress(m_hinstD2DDLL, "D2D1CreateFactory");
+	if (pfD2D1CreateFactory != NULL)
+	{
+		hr = (*pfD2D1CreateFactory)(d2dFactoryType, __uuidof(ID2D1Factory),
+			NULL, reinterpret_cast<void **>(&m_pDirect2dFactory));
+		if (FAILED(hr))
+		{
+			m_pDirect2dFactory = NULL;
+			return FALSE;
+		}
+	}
+
+	m_pfD2D1MakeRotateMatrix = (D2D1MAKEROTATEMATRIX)::GetProcAddress(m_hinstD2DDLL, "D2D1MakeRotateMatrix");
+
+	m_hinstDWriteDLL = AfxLoadSystemLibraryUsingFullPath(L"DWrite.dll");
+	if (m_hinstDWriteDLL != NULL)
+	{
+		DWRITECREATEFACTORY pfD2D1CreateFactory = (DWRITECREATEFACTORY)::GetProcAddress(m_hinstDWriteDLL, "DWriteCreateFactory");
+		if (pfD2D1CreateFactory != NULL)
+		{
+			hr = (*pfD2D1CreateFactory)(writeFactoryType, __uuidof(IDWriteFactory), (IUnknown**)&m_pWriteFactory);
+		}
+	}
+
+	hr = CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (LPVOID*)&m_pWicFactory);
+
+	m_bD2DInitialized = TRUE;
+	return TRUE;
+}
+
+void AFX_GLOBAL_DATA::ReleaseD2DRefs()
+{
+	if (!m_bD2DInitialized)
+	{
+		return;
+	}
+
+	if (m_pDirect2dFactory != NULL)
+	{
+		m_pDirect2dFactory->Release();
+		m_pDirect2dFactory = NULL;
+	}
+
+	if (m_pWriteFactory != NULL)
+	{
+		m_pWriteFactory->Release();
+		m_pWriteFactory = NULL;
+	}
+
+	if (m_pWicFactory != NULL)
+	{
+		m_pWicFactory->Release();
+		m_pWicFactory = NULL;
+	}
+
+	if (m_hinstD2DDLL != NULL)
+	{
+		::FreeLibrary(m_hinstD2DDLL);
+	}
+
+	if (m_hinstDWriteDLL != NULL)
+	{
+		::FreeLibrary(m_hinstDWriteDLL);
+	}
+
+	m_bD2DInitialized = FALSE;
 }
