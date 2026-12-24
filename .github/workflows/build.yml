@@ -34,19 +34,30 @@ jobs:
           }
 
           Write-Output "Visual Studio: $vsPath"
+          Write-Output "Installer: $vsSetupPath"
           Write-Output "Installing MFC..."
 
-          & $vsSetupPath modify `
-              --installPath $vsPath `
-              --add Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC `
-              --passive `
-              --norestart
+          $process = Start-Process -FilePath $vsSetupPath -ArgumentList @(
+              "modify",
+              "--installPath", "`"$vsPath`"",
+              "--add", "Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC",
+              "--passive",
+              "--norestart"
+          ) -Wait -PassThru
 
-          if ($LASTEXITCODE -notin @(0, 3010)) {
-              throw "Failed to install MFC (exit code $LASTEXITCODE)"
+          Write-Output "Recent Visual Studio installer logs:"
+
+          Get-ChildItem $env:TEMP -Filter "dd_*.log" |
+              Sort-Object LastWriteTime -Descending |
+              Select-Object -First 5 |
+              ForEach-Object {
+                  Write-Output "`n--- $($_.Name) ---"
+                  Get-Content $_.FullName -Tail 40
+              }
+
+          if ($process.ExitCode -notin @(0, 3010)) {
+              throw "Failed to install MFC (exit code $($process.ExitCode))"
           }
-
-          Write-Output "MFC installation completed."
 
       - name: Build project
         shell: cmd
