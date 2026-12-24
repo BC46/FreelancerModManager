@@ -45,6 +45,16 @@ jobs:
               "--norestart"
           ) -Wait -PassThru
 
+          Write-Output "Recent Visual Studio installer logs:"
+
+          Get-ChildItem $env:TEMP -Filter "dd_*.log" |
+              Sort-Object LastWriteTime -Descending |
+              Select-Object -First 5 |
+              ForEach-Object {
+                  Write-Output "`n--- $($_.Name) ---"
+                  Get-Content $_.FullName -Tail 40
+              }
+
           if ($process.ExitCode -notin @(0, 3010)) {
               throw "Failed to install MFC (exit code $($process.ExitCode))"
           }
