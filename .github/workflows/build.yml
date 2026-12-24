@@ -16,47 +16,12 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
-      - name: Install MFC
+      - name: Install MFC libraries
         shell: pwsh
         run: |
-          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-          $installPath = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise'
-
-          if (-not (Test-Path $installer)) {
-            throw "Visual Studio Installer not found: $installer"
-          }
-
-          if (-not (Test-Path $installPath)) {
-            throw "Visual Studio installation not found: $installPath"
-          }
-
-          $arguments = @(
-            'modify'
-            '--installPath'
-            "`"$installPath`""
-            '--add'
-            'Microsoft.VisualStudio.Component.VC.ATLMFC'
-            '--quiet'
-            '--norestart'
-          )
-
-          $process = Start-Process `
-            -FilePath $installer `
-            -ArgumentList $arguments `
-            -WorkingDirectory $env:GITHUB_WORKSPACE `
-            -Wait `
-            -PassThru
-
-          Write-Host "Visual Studio Installer exit code: $($process.ExitCode)"
-
-          if ($process.ExitCode -ne 0) {
-            Write-Host "Recent Visual Studio installer logs:"
-            Get-ChildItem $env:TEMP -Filter 'dd_*' |
-              Sort-Object LastWriteTime -Descending |
-              Select-Object -First 10 FullName, LastWriteTime
-
-            throw "MFC installation failed with exit code $($process.ExitCode)"
-          }
+          $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          & $vsInstaller modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.MFC.x86.x64 --quiet --norestart
 
       - name: Build project
         shell: cmd
