@@ -1,0 +1,60 @@
+name: Build
+
+on: [push, workflow_dispatch, pull_request]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: [Debug, Release]
+
+    name: Build (${{ matrix.configuration }})
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Install MFC libraries
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vsPath = & $vswhere -latest -property installationPath
+          $vsSetupPath = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\setup.exe"
+
+          if (-not $vsPath -or -not (Test-Path $vsPath)) {
+              throw "Could not find a Visual Studio installation."
+          }
+
+          if (-not (Test-Path $vsSetupPath)) {
+              throw "Could not find Visual Studio setup.exe."
+          }
+
+          Write-Output "Installing MFC..."
+
+          $process = Start-Process -FilePath $vsSetupPath -ArgumentList @(
+              "modify",
+              "--installPath", "`"$vsPath`"",
+              "--add", "Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC",
+              "--quiet",
+              "--norestart"
+          ) -Wait -PassThru
+
+          if ($process.ExitCode -notin @(0, 3010)) {
+              throw "Failed to install MFC (exit code $($process.ExitCode))"
+          }
+
+      - name: Build project
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          msbuild FLModManager.sln /p:Configuration=${{ matrix.configuration }} /p:Platform=Win32
+
+      - name: Upload build as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.configuration }} build
+          path: |
+            FLInstaller/${{ matrix.configuration }}/FLInstaller.exe
