@@ -23,14 +23,19 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 
           $vsPath = & $vswhere -latest -property installationPath
+          $vsSetupPath = & $vswhere -latest -property properties_setupEngineFilePath
 
           if (-not $vsPath -or -not (Test-Path $vsPath)) {
               throw "Could not find a Visual Studio installation."
           }
 
+          if (-not $vsSetupPath -or -not (Test-Path $vsSetupPath)) {
+              throw "Could not find the Visual Studio Setup Engine."
+          }
+
           Write-Output "Installing MFC..."
 
-          $process = Start-Process -FilePath "./vs_enterprise.exe" -ArgumentList @(
+          $process = Start-Process -FilePath $vsSetupPath -ArgumentList @(
               "modify",
               "--installPath", $vsPath,
               "--add", "Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC",
@@ -38,9 +43,11 @@ jobs:
               "--norestart"
           ) -Wait -PassThru
 
-          if ($process.ExitCode -ne 0) {
+          if ($process.ExitCode -notin @(0, 3010)) {
               throw "Failed to install MFC (exit code $($process.ExitCode))"
           }
+
+          Write-Output "MFC installation completed (exit code $($process.ExitCode))."
 
       - name: Build project
         shell: cmd
