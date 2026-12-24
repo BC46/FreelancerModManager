@@ -270,15 +270,6 @@
     <ClCompile Include="7z_C\Ppmd7Enc.c">
       <Filter>7z_C\Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="winmdi.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="afxctrlcontainer.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="afxglobals.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Bini.h">

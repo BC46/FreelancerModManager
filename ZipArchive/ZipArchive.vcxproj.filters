@@ -14,13 +14,13 @@
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx</Extensions>
     </Filter>
     <Filter Include="zlib">
-      <UniqueIdentifier>{a64c900b-ca4b-4bbf-b1f1-1f4b2584f225}</UniqueIdentifier>
+      <UniqueIdentifier>{001372ec-7f9e-4f33-9a4c-7a4a5104fe6a}</UniqueIdentifier>
     </Filter>
     <Filter Include="Information">
-      <UniqueIdentifier>{2aa227d3-fb95-4c5d-9c3f-8e66f95d67b9}</UniqueIdentifier>
+      <UniqueIdentifier>{c0d5f0a9-a89f-4180-80c9-2a21bc196015}</UniqueIdentifier>
     </Filter>
     <Filter Include="bzip2">
-      <UniqueIdentifier>{a2b8043a-a96b-4355-aa1d-576a389e4ef6}</UniqueIdentifier>
+      <UniqueIdentifier>{337c21f9-e38f-421b-b0c0-6b84491a2504}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -396,8 +396,8 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Appnote.txt">
+    <Text Include="Appnote.txt">
       <Filter>Information</Filter>
-    </None>
+    </Text>
   </ItemGroup>
 </Project>

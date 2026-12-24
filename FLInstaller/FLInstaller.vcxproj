@@ -137,8 +137,6 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="afxctrlcontainer.cpp" />
-    <ClCompile Include="afxglobals.cpp" />
     <ClCompile Include="Bini.cpp" />
     <ClCompile Include="BtnST.cpp" />
     <ClCompile Include="Crc32Dynamic.cpp" />
@@ -163,7 +161,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="StringSet.cpp" />
-    <ClCompile Include="winmdi.cpp" />
     <ClCompile Include="XMLParser.cpp" />
     <ClCompile Include="ResizableDialog.cpp" />
     <ClCompile Include="ResizableGrip.cpp" />
@@ -430,6 +427,9 @@
     <ProjectReference Include="..\unrar\UnRARDll.vcxproj">
       <Project>{e815c46c-36c4-499f-bbc2-e772c6b17971}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\ZipArchive\ZipArchive.vcxproj">
+      <Project>{a51cf340-b0ea-4c9b-a2fa-4d7487692ef5}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
