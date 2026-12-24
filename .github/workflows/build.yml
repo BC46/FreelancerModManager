@@ -16,6 +16,21 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
+      - name: Install MFC
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+
+          & $installer modify `
+            --installPath "C:\Program Files\Microsoft Visual Studio\18\Enterprise" `
+            --add Microsoft.VisualStudio.Component.VC.ATLMFC `
+            --quiet `
+            --norestart
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to install MFC (exit code $LASTEXITCODE)"
+          }
+
       - name: Build project
         shell: cmd
         run: |
