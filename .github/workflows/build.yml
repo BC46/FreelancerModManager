@@ -21,7 +21,7 @@ jobs:
         run: |
           $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
           $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          & $vsInstaller modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.MFC.x86.x64 --quiet --norestart
+          & $vsInstaller modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC --quiet --norestart
 
       - name: Build project
         shell: cmd
