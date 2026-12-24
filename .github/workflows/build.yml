@@ -1,0 +1,30 @@
+name: Build
+
+on: [push, workflow_dispatch, pull_request]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: [Debug, Release]
+
+    name: Build (${{ matrix.configuration }})
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Build project
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars32.bat"
+          msbuild FLModManager.sln /p:Configuration=${{ matrix.configuration }} /p:Platform=Win32
+
+      - name: Upload build as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.configuration }} build
+          path: |
+            FLInstaller/${{ matrix.configuration }}/FLInstaller.exe
