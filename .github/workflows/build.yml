@@ -16,12 +16,31 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
+
       - name: Install MFC libraries
         shell: pwsh
         run: |
-          $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
-          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          & $vsInstaller modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC --quiet --norestart
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+
+          $vsPath = & $vswhere -latest -property installationPath
+
+          if (-not $vsPath -or -not (Test-Path $vsPath)) {
+              throw "Could not find a Visual Studio installation."
+          }
+
+          Write-Output "Installing MFC..."
+
+          $process = Start-Process -FilePath "./vs_enterprise.exe" -ArgumentList @(
+              "modify",
+              "--installPath", $vsPath,
+              "--add", "Microsoft.VisualStudio.Component.VC.14.44.17.14.MFC",
+              "--passive",
+              "--norestart"
+          ) -Wait -PassThru
+
+          if ($process.ExitCode -ne 0) {
+              throw "Failed to install MFC (exit code $($process.ExitCode))"
+          }
 
       - name: Build project
         shell: cmd
